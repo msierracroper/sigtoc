@@ -7,6 +7,7 @@ import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
 import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
 import { fetchMyRole } from "./services/roles";
+import { fetchCustomers, ensureCustomer } from "./services/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
 import LoginScreen from "./components/auth/LoginScreen";
 import AppShell from "./components/layout/AppShell";
@@ -61,6 +62,7 @@ export default function App() {
   const [catalogModal, setCatalogModal] = useState(null); // "origins" | "carriers" | null
   const [origins, setOrigins] = useState([]); // null = no se pudieron cargar
   const [carriers, setCarriers] = useState([]);
+  const [customers, setCustomers] = useState([]); // null = no se pudieron cargar (la búsqueda queda vacía)
   const [pushEnabled, setPushEnabled] = useState(false);
   const [toast, setToast] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -131,7 +133,7 @@ export default function App() {
     if (!session) return;
     loadOrders();
     loadSlaSettings();
-    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); setRole(null); fetchMyRole(session.user.id).then(setRole); }
+    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
     const unsubscribe = subscribeToChanges({ onOrders: loadOrders, onSettings: loadSlaSettings });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };
@@ -152,9 +154,11 @@ export default function App() {
     notify("Configuración de SLA guardada.");
   }
 
-  async function handleCreate(cliente) {
+  async function handleCreate(cliente, isNewCustomer) {
     const { id, error } = await ordersApi.createOrder({ cliente, user: session.user, slaSettings, existingCount: orders.length });
     if (error) { notify(SAVE_ERROR, "error"); return; }
+    // El cliente nuevo queda guardado para los próximos pedidos (si falla, el pedido ya está creado)
+    if (isNewCustomer) ensureCustomer(cliente, session.user.id).then(() => fetchCustomers().then(setCustomers));
     await loadOrders(); setShowNewOrder(false); openOrder(id);
     notify(`Pedido ${id} creado. Sube el PDF del pedido para avanzar.`);
   }
@@ -301,7 +305,7 @@ export default function App() {
         )}
       </AppShell>
 
-      {showNewOrder && <NewOrderModal onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
+      {showNewOrder && <NewOrderModal customers={customers} onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
       {catalogModal && isAdmin && (
         <CatalogModal kind={catalogModal} items={(catalogModal === "origins" ? origins : carriers) || []} onClose={() => setCatalogModal(null)}
           onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)} />
