@@ -78,7 +78,7 @@ function Stepper({ order, sla, onView }) {
   );
 }
 
-export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode }) {
+export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin }) {
   const [viewingStage, setViewingStage] = useState(null);
   const sla = slaStatus(order, slaSettings, now);
   const stage = STAGES[order.current_stage - 1];
@@ -144,7 +144,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
               </div>
               <div className="p-4 sm:p-5">
                 <StageForm key={`${order.id}-${order.current_stage}`} order={order} orderId={order.id} stageId={order.current_stage}
-                  origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
+                  origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onClaim={onClaim} currentUser={currentUser} isAdmin={isAdmin} onSetPaid={onSetPaid} onSetProof={onSetProof} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
                   onFinalize={(data) => onFinalizeStage(order.current_stage, data)} />
                 <IssueActions onPause={onPause} onCancel={onCancelOrder} />
               </div>

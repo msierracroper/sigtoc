@@ -8,7 +8,8 @@ import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
 import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
 import { fetchMyRole, fetchUserNames } from "./services/roles";
-import { setUserNames } from "./utils/format";
+import { setUserNames, shortUser } from "./utils/format";
+import { stageClaim, isMine, CLAIM_STAGES } from "./utils/claim";
 import { fetchCustomers, ensureCustomer } from "./services/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
 import LoginScreen from "./components/auth/LoginScreen";
@@ -138,7 +139,8 @@ export default function App() {
     if (!session) return;
     loadOrders();
     loadSlaSettings();
-    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); fetchUserNames().then((m) => { setUserNames(m); setNamesLoaded((n) => n + 1); }); }
+    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
+    fetchUserNames().then((m) => { setUserNames(m); setNamesLoaded((n) => n + 1); });
     const unsubscribe = subscribeToChanges({ onOrders: loadOrders, onSettings: loadSlaSettings });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };
@@ -248,6 +250,21 @@ export default function App() {
       ? `Forma de pago: ${method}. El pago queda sin confirmar hasta que alguien lo confirme.` : `Forma de pago: ${method}.`);
   }
 
+  // Tomar / liberar el pedido en Facturación (bloquea a los demás mientras alguien lo tiene)
+  async function handleClaim(take) {
+    const order = orders.find((o) => o.id === selectedId);
+    if (!order) return;
+    const { error, takenBy, notInstalled } = await ordersApi.claimOrder(order.id, take);
+    await loadOrders();
+    if (error) {
+      notify(takenBy
+        ? (take ? `No se pudo tomar: ${shortUser(takenBy)} lo tomó primero.` : `Solo ${shortUser(takenBy)} o un administrador pueden liberarlo.`)
+        : notInstalled ? "Falta instalar en la base la función para tomar pedidos (script 20261210120000_sigtoc_claim_order.sql)." : SAVE_ERROR, "error");
+      return;
+    }
+    notify(take ? `Tomaste ${order.id}: nadie más puede facturarlo mientras lo tengas.` : `Liberaste ${order.id}: ya lo puede tomar otra persona.`);
+  }
+
   async function handleSetAuthCode(code) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return false;
@@ -290,6 +307,13 @@ export default function App() {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
     if (stageId === 3 && paymentPendingConfirmation(order)) { notify(PENDING_CONFIRMATION_MESSAGE, "error"); return; }
+    if (CLAIM_STAGES.includes(stageId)) {
+      const claim = stageClaim(order);
+      if (!isMine(claim, session.user.email)) {
+        notify(claim ? `Este pedido lo tiene tomado ${shortUser(claim.by)}: solo esa persona puede finalizarlo.` : "Toma el pedido antes de finalizar la etapa.", "error");
+        return;
+      }
+    }
     const { error } = await ordersApi.finalizeStage(order, stageId, data, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
@@ -328,7 +352,7 @@ export default function App() {
         ) : page === "activity" && isAdmin ? (
           <ActivityPage orders={orders} onOpenOrder={openOrder} />
         ) : selected ? (
-          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
+          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onSetPaid={handleSetPaid} onSetProof={handleSetProof} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />

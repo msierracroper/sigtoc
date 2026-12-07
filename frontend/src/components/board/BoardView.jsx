@@ -4,6 +4,8 @@ import { STAGES } from "../../constants/stages";
 import { sortByRisk } from "../../utils/sla";
 import { fmtMinutes } from "../../utils/format";
 import { isPendingPayment } from "../../utils/payment";
+import { stageClaim } from "../../utils/claim";
+import { shortUser } from "../../utils/format";
 
 /* ============ TABLERO (modo TV) ============
  * Vista de solo lectura para pantallas grandes, estilo tablero de aeropuerto.
@@ -157,6 +159,11 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
                   {isPendingPayment(o) && (
                     <span className="flex-none text-[1.7vh] font-bold tracking-[.08em] px-[0.7vw] py-[0.4vh] rounded-[0.6vh]" style={{ color: PAL.amber, boxShadow: `inset 0 0 0 0.25vh ${PAL.amber}` }}>
                       PAGO SIN CONFIRMAR
+                    </span>
+                  )}
+                  {stageClaim(o) && (
+                    <span className="flex-none text-[1.7vh] font-semibold px-[0.7vw] py-[0.4vh] rounded-[0.6vh] truncate max-w-[14vw]" style={{ color: "#7FB0F5", boxShadow: "inset 0 0 0 0.25vh #7FB0F5" }}>
+                      {shortUser(stageClaim(o).by)}
                     </span>
                   )}
                 </span>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Loader2, AlertCircle } from "lucide-react";
+import { ArrowRight, Check, Loader2, AlertCircle, Hand, Unlock } from "lucide-react";
 import { fmtShort, shortUser } from "../../../utils/format";
 import { emptyItem, itemsFromData, cleanItems, firstIncompleteRow, stageDataFromItems } from "../../../utils/items";
 import { STAGES } from "../../../constants/stages";
@@ -11,6 +11,8 @@ import SwitchRow from "../../ui/SwitchRow";
 import PaymentPanel from "../PaymentPanel";
 import CatalogSelect from "../CatalogSelect";
 import { DELIVERY_MODES } from "../../../constants/delivery";
+import { CLAIM_STAGES, isMine } from "../../../utils/claim";
+import Banner from "../../ui/Banner";
 import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "../../../utils/payment";
 
 // Selector de modo de entrega (radio accesible con apariencia de tarjeta)
@@ -26,6 +28,33 @@ export function DeliveryModePicker({ value, onChange }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// Tomar / liberar el pedido: evita que dos personas registren datos a la vez y muestra quién lo tiene
+function ClaimBar({ claim, mine, isAdmin, onClaim }) {
+  const [busy, setBusy] = useState(false);
+  async function run(take) { setBusy(true); try { await onClaim(take); } finally { setBusy(false); } }
+  if (!claim) return (
+    <div className="mb-4">
+      <Banner tone="info" action={<Button size="sm" variant="primary" icon={Hand} busy={busy} onClick={() => run(true)} className="mt-1.5">Tomar pedido</Button>}>
+        <b className="font-semibold">Nadie está facturando este pedido.</b> Tómalo para registrar la factura; mientras lo tengas, nadie más podrá hacerlo.
+      </Banner>
+    </div>
+  );
+  if (mine) return (
+    <div className="mb-4">
+      <Banner tone="info" action={<Button size="sm" icon={Unlock} busy={busy} onClick={() => run(false)} className="mt-1.5">Liberar</Button>}>
+        <b className="font-semibold">Lo tienes tomado tú</b> desde {fmtShort(claim.at)}. Los demás ven que lo estás facturando. Si no puedes terminar, libéralo para que lo tome otra persona.
+      </Banner>
+    </div>
+  );
+  return (
+    <div className="mb-4">
+      <Banner tone="warning" action={isAdmin && <Button size="sm" icon={Unlock} busy={busy} onClick={() => run(false)} className="mt-1.5">Liberar (admin)</Button>}>
+        <b className="font-semibold">Tomado por {shortUser(claim.by)}</b> desde {fmtShort(claim.at)}. Solo esa persona puede facturarlo; si no puede terminar, debe liberarlo{isAdmin ? " (o puedes liberarlo tú como administrador)" : ""}.
+      </Banner>
     </div>
   );
 }
@@ -97,7 +126,7 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
@@ -143,6 +172,19 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
     pending.current = { timer, key: draftKey };
     return () => clearTimeout(timer);
   }, [draftKey]);
+
+  // Pedido tomado (Facturación): solo quien lo tomó registra datos y finaliza
+  const claimable = CLAIM_STAGES.includes(stageId) && !!onClaim;
+  const claim = claimable ? order?.stages?.[stageId]?.claim || null : null;
+  const mine = isMine(claim, currentUser);
+  const canEdit = !claimable || mine;
+  // quien no lo tiene ve en vivo lo que va escribiendo quien lo tomó (sin guardar borrador propio)
+  const liveFactura = order?.stages?.[3]?.draft?.factura ?? "";
+  useEffect(() => {
+    if (stageId !== 3 || canEdit) return;
+    setFactura(liveFactura);
+    lastSaved.current = JSON.stringify({ factura: liveFactura });
+  }, [stageId, canEdit, liveFactura]);
 
   // si se sale de la pantalla con un cambio sin guardar, se guarda en ese momento
   useEffect(() => () => { if (pending.current) persist(pending.current.key); }, []);
@@ -204,13 +246,18 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   }
   if (stageId === 3) {
     const pendingPayment = paymentPendingConfirmation(order);
+    const missing = !canEdit ? (claim ? `Lo tiene tomado ${shortUser(claim.by)}: solo esa persona puede facturarlo.` : "Toma el pedido para registrar la factura.")
+      : pendingPayment ? PENDING_CONFIRMATION_MESSAGE
+      : !factura.trim() ? "Escribe el número de factura para continuar." : null;
     return (
       <div>
-        <div className="mb-3">{status}</div>
+        {claimable && <ClaimBar claim={claim} mine={mine} isAdmin={isAdmin} onClaim={onClaim} />}
+        {canEdit && <div className="mb-3">{status}</div>}
         <label className="label" htmlFor="factura">Número de factura</label>
-        <input id="factura" value={factura} onChange={(e) => setFactura(e.target.value)} placeholder="Ej: FE-2026-9041" className="field" />
-        <ActionBar missing={pendingPayment ? PENDING_CONFIRMATION_MESSAGE : !factura.trim() ? "Escribe el número de factura para continuar." : null}>
-          {finishBtn(!factura.trim() || pendingPayment, () => ({ factura: factura.trim() }))}
+        <input id="factura" value={factura} onChange={(e) => setFactura(e.target.value)} placeholder="Ej: FE-2026-9041" className="field"
+          disabled={!canEdit} title={!canEdit ? "Toma el pedido para escribir la factura" : undefined} />
+        <ActionBar missing={missing}>
+          {finishBtn(!canEdit || !factura.trim() || pendingPayment, () => ({ factura: factura.trim() }))}
         </ActionBar>
       </div>
     );

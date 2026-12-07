@@ -90,6 +90,7 @@ export async function finalizeStage(order, stageId, data, userEmail) {
   const ts = nowIso();
   const stageRest = { ...order.stages[stageId] };
   delete stageRest.draft; // el borrador ya no hace falta al finalizar
+  delete stageRest.claim; // al finalizar, el pedido deja de estar tomado
   const stages = { ...order.stages, [stageId]: { ...stageRest, completedAt: ts, data } };
   let current_stage = order.current_stage;
   let status = order.status;
@@ -127,6 +128,16 @@ export async function finalizeStage(order, stageId, data, userEmail) {
 
 // Borrador de la etapa activa: lo que se lleva capturado antes de "Finalizar" (se guarda solo,
 // sin auditoría; la auditoría registra la finalización). Vive en stages[n].draft.
+// Tomar (take = true) o liberar el pedido en su etapa actual. Lo decide la base, con la fila bloqueada.
+// takenBy: quién lo tiene, si otro lo tomó primero (o si no se puede liberar porque es de otro).
+export async function claimOrder(orderId, take) {
+  const { error } = await supabase.rpc("claim_order", { p_order_id: orderId, p_take: take });
+  if (!error) return { error: null };
+  const msg = `${error.code || ""} ${error.message || ""}`;
+  const m = /(?:TAKEN_BY|NOT_HOLDER):(\S+)/.exec(msg);
+  return { error, takenBy: m ? m[1] : null, notInstalled: /PGRST202|claim_order/.test(msg) && !m && !/NOT_OPEN|NOT_FOUND/.test(msg) };
+}
+
 export async function saveStageDraft(order, stageId, draft) {
   const stages = { ...order.stages, [stageId]: { ...order.stages[stageId], draft: { ...draft, savedAt: nowIso() } } };
   const { error } = await supabase.from("orders").update({ stages }).eq("id", order.id);
