@@ -3,6 +3,7 @@ import { Maximize, LayoutList } from "lucide-react";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk } from "../../utils/sla";
 import { fmtMinutes } from "../../utils/format";
+import { isPendingPayment } from "../../utils/payment";
 
 /* ============ TABLERO (modo TV) ============
  * Vista de solo lectura para pantallas grandes, estilo tablero de aeropuerto.
@@ -97,6 +98,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
   const open = rows.filter((x) => x.o.status === "abierto");
   const over = open.filter((x) => x.sla?.state === "excedido").length;
   const warn = open.filter((x) => x.sla?.state === "alerta").length;
+  const unpaid = open.filter((x) => isPendingPayment(x.o)).length;
   const clock = useClock(now);
   const updated = lastUpdate ? new Date(lastUpdate).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
 
@@ -119,6 +121,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
             {open.length} abierto{open.length !== 1 ? "s" : ""}
             {over > 0 && <> · <span style={{ color: PAL.red }}>{over} excedido{over !== 1 ? "s" : ""}</span></>}
             {warn > 0 && <> · <span style={{ color: PAL.amber }}>{warn} por vencer</span></>}
+            {unpaid > 0 && <> · <span style={{ color: PAL.amber }}>{unpaid} pago{unpaid !== 1 ? "s" : ""} por confirmar</span></>}
           </p>
         </div>
         <div className="ml-auto text-right">
@@ -149,7 +152,14 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
               <div key={o.id} className={`grid ${cols} items-center px-[2.2vw] flex-none`}
                 style={{ height: `${ROW_HEIGHT_VH}vh`, background: i % 2 ? PAL.rowAlt : PAL.row, borderBottom: `1px solid ${PAL.line}`, opacity: closed ? 0.55 : 1 }}>
                 <span className="font-semibold text-[2.6vh] truncate pr-[1vw]">{o.id.replace(/^PED-\d{4}-/, "")}</span>
-                <span className="text-[2.9vh] font-medium truncate pr-[1.5vw]">{o.cliente}</span>
+                <span className="flex items-center gap-[1vw] min-w-0 pr-[1.5vw]">
+                  <span className="text-[2.9vh] font-medium truncate">{o.cliente}</span>
+                  {isPendingPayment(o) && (
+                    <span className="flex-none text-[1.7vh] font-bold tracking-[.08em] px-[0.7vw] py-[0.4vh] rounded-[0.6vh]" style={{ color: PAL.amber, boxShadow: `inset 0 0 0 0.25vh ${PAL.amber}` }}>
+                      PAGO SIN CONFIRMAR
+                    </span>
+                  )}
+                </span>
                 {!stage && <span className="flex items-center gap-[0.8vw] text-[2.6vh] truncate">
                   <span className="w-[1.4vh] h-[1.4vh] rounded-full flex-none" style={{ background: closed ? PAL.dim : STAGE_DOT[o.current_stage] }} />
                   {o.status === "cerrado" ? "Entregado" : STAGES[o.current_stage - 1].short}

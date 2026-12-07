@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Layers, BarChart3, Clock3, Bell, BellOff, Search, Menu, X, LogOut, MonitorPlay, Tags, Truck, Wallet, Users, History, KeyRound } from "lucide-react";
 import AlertBell from "./AlertBell";
+import { isPendingPayment } from "../../utils/payment";
 
 export const ORDER_VIEWS = [
   { id: "todos", label: "Todos" },
   { id: "riesgo", label: "En riesgo" },
   { id: "anomalias", label: "Anomalías" },
+  { id: "pagos", label: "Pagos por confirmar" }, // solo aparece si hay alguno
 ];
 
 function NavItem({ icon: Icon, label, active, onClick, count }) {
@@ -41,14 +43,16 @@ export default function AppShell({
 
   function go(p, view) { onNavigate(p, view); setDrawer(false); }
   const initials = (email || "?").slice(0, 2).toUpperCase();
+  const pendingPayments = (orders || []).filter(isPendingPayment).length;
 
   const sidebar = (
     <nav className="flex flex-col gap-0.5 h-full p-2.5" aria-label="Principal">
       <NavItem icon={Layers} label="Pedidos" active={page === "orders"} onClick={() => go("orders", "todos")} count={alertsCount} />
-      {ORDER_VIEWS.map((v) => (
+      {ORDER_VIEWS.filter((v) => v.id !== "pagos" || pendingPayments > 0).map((v) => (
         <button key={v.id} onClick={() => go("orders", v.id)}
-          className={`h-9 sm:h-7 pl-9 rounded-lg text-left text-[14px] sm:text-[13px] ${page === "orders" && ordersView === v.id ? "text-ink font-semibold" : "text-ink2 hover:text-ink"}`}>
+          className={`h-9 sm:h-7 pl-9 pr-2.5 rounded-lg flex items-center text-left text-[14px] sm:text-[13px] ${page === "orders" && ordersView === v.id ? "text-ink font-semibold" : "text-ink2 hover:text-ink"}`}>
           {v.label}
+          {v.id === "pagos" && <span className="ml-auto text-[12px] font-semibold text-warn bg-warnBg rounded-md px-1.5 num">{pendingPayments}</span>}
         </button>
       ))}
       <NavItem icon={MonitorPlay} label="Tablero para TV" onClick={() => { window.open("/tablero", "_blank", "noopener"); setDrawer(false); }} />

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote } from "lucide-react";
+import { isPendingPayment } from "../../utils/payment";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk, isAtRisk } from "../../utils/sla";
 import { fmtShort, fmtMinutes, fmtElapsed, shortUser } from "../../utils/format";
@@ -14,7 +15,14 @@ export const ORDER_TABS = [
   { id: "abiertos", label: "Abiertos" },
   { id: "entregados", label: "Entregados" },
   { id: "anomalias", label: "Anomalías" },
+  { id: "pagos", label: "Pago por confirmar" }, // solo aparece si hay alguno
 ];
+
+// Etiqueta visible en la fila: el pago (ej. transferencia) espera confirmación y bloquea la facturación
+function PendingPaymentBadge({ order }) {
+  if (!isPendingPayment(order)) return null;
+  return <Badge tone="warning" icon={Banknote} title={`Pago por ${order.payment.method} sin confirmar: no se puede facturar hasta confirmarlo`}>Pago sin confirmar</Badge>;
+}
 
 const STAGE_FILTER_KEY = "sigtoc.stageFilter";
 
@@ -34,6 +42,7 @@ function inTab(o, sla, tab) {
   if (tab === "abiertos") return o.status === "abierto";
   if (tab === "entregados") return o.status === "cerrado";
   if (tab === "anomalias") return o.status === "cancelado";
+  if (tab === "pagos") return isPendingPayment(o);
   return true;
 }
 
@@ -89,6 +98,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
   const ranked = useMemo(() => sortByRisk(orders, slaSettings, now), [orders, slaSettings, now]);
   const atRisk = ranked.filter((x) => isAtRisk(x.sla));
+  const pendingPay = ranked.filter((x) => isPendingPayment(x.o));
   const creators = useMemo(() => [...new Set(orders.map((o) => o.created_by_email).filter(Boolean))], [orders]);
 
   const stageStats = STAGES.map((s) => {
@@ -157,6 +167,17 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
         </Banner>
       )}
 
+      {pendingPay.length > 0 && (
+        <Banner tone="warning" action={tab !== "pagos" && <Button size="sm" iconRight={ChevronRight} onClick={() => onTabChange("pagos")} className="mt-1.5">Ver pagos por confirmar</Button>}>
+          <b className="font-semibold">{pendingPay.length === 1 ? "1 pago por confirmar." : `${pendingPay.length} pagos por confirmar.`}</b>{" "}
+          <span className="hidden md:inline">
+            {pendingPay.slice(0, 2).map(({ o }, i) => <span key={o.id}>{i > 0 && " y "}{o.id} ({o.payment.method}, {o.cliente})</span>)}
+            {pendingPay.length > 2 && ` y ${pendingPay.length - 2} más`}.{" "}
+          </span>
+          No se pueden facturar hasta que alguien confirme que el dinero llegó.
+        </Banner>
+      )}
+
       {/* Etapas: resumen + filtro rápido (tarjetas en escritorio) */}
       <div className="hidden md:grid md:grid-cols-3 xl:grid-cols-5 gap-3">
         {stageStats.map((s) => {
@@ -208,7 +229,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
       <div className="card overflow-hidden">
         <div className="flex gap-0.5 px-2 pt-2 border-b border-line2 overflow-x-auto" role="tablist">
-          {ORDER_TABS.map((t) => (
+          {ORDER_TABS.filter((t) => t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos").map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => onTabChange(t.id)}
               className={`relative h-11 sm:h-8 px-3 flex items-center gap-1.5 font-semibold whitespace-nowrap ${tab === t.id ? "text-ink after:absolute after:left-2 after:right-2 after:-bottom-px after:h-0.5 after:bg-ink after:rounded" : "text-ink2 hover:text-ink"}`}>
               {t.label}<span className="text-[12px] bg-surface2 rounded-md px-1.5 text-ink2 num">{tabCounts[t.id]}</span>
@@ -263,8 +284,8 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
           </div>
         ) : rows.length === 0 ? (
           <div className="text-center py-12 px-6">
-            <p className="text-[15px] font-semibold">{tab === "riesgo" && !filtersOn ? "Ningún pedido en riesgo" : "Ningún pedido coincide"}</p>
-            <p className="text-ink2 mt-1 mb-4">{tab === "riesgo" && !filtersOn ? "Todos los pedidos abiertos van por debajo del 75 % de su límite de SLA." : "Prueba con otra búsqueda o quita los filtros."}</p>
+            <p className="text-[15px] font-semibold">{tab === "riesgo" && !filtersOn ? "Ningún pedido en riesgo" : tab === "pagos" && !filtersOn ? "No hay pagos por confirmar" : "Ningún pedido coincide"}</p>
+            <p className="text-ink2 mt-1 mb-4">{tab === "riesgo" && !filtersOn ? "Todos los pedidos abiertos van por debajo del 75 % de su límite de SLA." : tab === "pagos" && !filtersOn ? "Todos los pagos que requerían confirmación ya fueron confirmados." : "Prueba con otra búsqueda o quita los filtros."}</p>
             {filtersOn && <Button onClick={clearFilters}>Quitar filtros</Button>}
           </div>
         ) : (
@@ -287,6 +308,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                       <td className="px-3.5 py-3">
                         <span className="font-semibold text-ink">{o.id}</span>
                         <div className="text-[12.5px] text-ink2 truncate max-w-[260px]">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
+                        {isPendingPayment(o) && <div className="mt-1"><PendingPaymentBadge order={o} /></div>}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-28" /></div></td>
                       <td className="px-3.5 py-3"><TimeCell order={o} sla={sla} /></td>
@@ -311,6 +333,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                     <span className="font-semibold text-[15px] truncate">{o.id}</span>
                     <OrderStatusBadge order={o} sla={sla} />
                     <span className="col-span-2 text-[13.5px] text-ink2 truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span>
+                    {isPendingPayment(o) && <span className="col-span-2"><PendingPaymentBadge order={o} /></span>}
                     <span className="col-span-2 flex justify-between items-center mt-1.5 text-[13.5px] text-ink2">
                       <span>{stageLabel(o)}{o.current_stage === 4 && o.status === "abierto" && o.stages?.[4]?.pickup?.awaitingGuide ? " · guía pendiente" : ""}</span>
                       {sla && <span>{sla.paused ? "Congelado · " : ""}<b className={`font-semibold ${sla.state === "excedido" ? "text-crit" : "text-ink"}`}>{fmtElapsed(sla.elapsedMin)}</b> de {sla.limitMin} min</span>}

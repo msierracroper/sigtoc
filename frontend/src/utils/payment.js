@@ -9,3 +9,8 @@ export function paymentPendingConfirmation(order) {
 }
 
 export const PENDING_CONFIRMATION_MESSAGE = "El pago no está confirmado: alguien debe confirmarlo en el panel de Pago antes de facturar.";
+
+// Pedido abierto con el pago sin confirmar (para alertas del panel y del tablero)
+export function isPendingPayment(order) {
+  return order?.status === "abierto" && paymentPendingConfirmation(order);
+}
