@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabaseClient";
 import { STAGES } from "../constants/stages";
 import { nowIso, fmtMinutes } from "../utils/format";
+import { describeStageChanges } from "../utils/stageDiff";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
 
@@ -63,21 +64,25 @@ export async function cancelOrder(order, reason, userEmail) {
 }
 
 // Edita una etapa ya completada: el dato anterior se guarda en editHistory (v1, v2...)
+// Edita una etapa ya finalizada: la versión anterior queda en el historial y la auditoría dice quién cambió qué.
+// Si no cambió nada, no guarda (unchanged: true).
 export async function editStage(order, stageId, newData, userEmail) {
   const ts = nowIso();
   const currentStage = order.stages[stageId];
+  const changes = describeStageChanges(stageId, currentStage.data, newData);
+  if (!changes.length) return { error: null, unchanged: true };
   const editHistory = [
     ...(currentStage.editHistory || []),
-    { data: currentStage.data, editedAt: ts, editedBy: userEmail, version: (currentStage.editHistory?.length || 0) + 1 },
+    { data: currentStage.data, editedAt: ts, editedBy: userEmail, version: (currentStage.editHistory?.length || 0) + 1, changes },
   ];
   const stages = { ...order.stages, [stageId]: { ...currentStage, data: newData, editHistory } };
   const newVersion = editHistory.length + 1;
   const audit_log = [...order.audit_log, {
     ts, user: userEmail,
-    action: `Etapa ${stageId} (${STAGES[stageId - 1].name}) editada. Ahora en versión v${newVersion}.`,
+    action: `Etapa ${stageId} (${STAGES[stageId - 1].name}) editada (v${newVersion}). ${changes.join(". ")}.`,
   }];
   const { error } = await supabase.from("orders").update({ stages, audit_log }).eq("id", order.id);
-  return { error };
+  return { error, version: newVersion };
 }
 
 // Completa la etapa activa y arranca la siguiente (o cierra el pedido en la etapa 4)

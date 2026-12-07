@@ -18,7 +18,7 @@ export default function StageHistoryModal({ orderId, stage, stageData, onClose, 
       <div className="space-y-5">
         {editing ? (
           <StageEditForm orderId={orderId} stageId={stage.id} data={stageData.data} busy={busy} origins={origins} carriers={carriers}
-            onSave={async (newData) => { setBusy(true); await onSaveEdit(newData); setBusy(false); setEditing(false); }}
+            onSave={async (newData) => { setBusy(true); const ok = await onSaveEdit(newData); setBusy(false); if (ok !== false) setEditing(false); }}
             onCancel={() => setEditing(false)} />
         ) : (
           <>
@@ -26,7 +26,10 @@ export default function StageHistoryModal({ orderId, stage, stageData, onClose, 
               <p className="text-[12px] font-semibold text-ink2 mb-1.5">Datos actuales · v{version}</p>
               <StageDataView stageId={stage.id} data={stageData.data} />
             </div>
-            <Button icon={Pencil} onClick={() => setEditing(true)}>Corregir datos (crea v{version + 1})</Button>
+            <div>
+              <Button icon={Pencil} onClick={() => setEditing(true)}>Editar esta etapa</Button>
+              <p className="text-[12.5px] text-ink2 mt-1.5">Se guarda como v{version + 1}; la versión actual queda en el historial y la auditoría registra quién cambió qué.</p>
+            </div>
           </>
         )}
 
@@ -37,6 +40,11 @@ export default function StageHistoryModal({ orderId, stage, stageData, onClose, 
               {history.slice().reverse().map((h) => (
                 <li key={h.version} className="rounded-xl p-3 bg-surface2">
                   <p className="text-[12px] text-ink2 mb-1.5 num">v{h.version} · reemplazada por {shortUser(h.editedBy)} el {fmtShort(h.editedAt)}</p>
+                  {h.changes?.length > 0 && (
+                    <ul className="text-[12.5px] mb-2 pl-4 list-disc marker:text-ink3">
+                      {h.changes.map((c, i) => <li key={i}>{c}</li>)}
+                    </ul>
+                  )}
                   <StageDataView stageId={stage.id} data={h.data} />
                 </li>
               ))}

@@ -68,7 +68,7 @@ function Stepper({ order, sla, onView }) {
               </span>
               <span className={`text-[12.5px] font-semibold leading-tight ${done || active ? "text-ink" : "text-ink3"}`}>{s.short}</span>
               {done
-                ? <span className="mt-0.5 h-7 sm:h-6 px-2 rounded-md inline-flex items-center text-[12px] sm:text-[11.5px] font-semibold text-ink bg-surface shadow-[inset_0_0_0_1px_#E3E3E3,0_1px_0_rgba(0,0,0,.05)]">Ver detalle</span>
+                ? <span className="mt-0.5 h-7 sm:h-6 px-2 rounded-md inline-flex items-center text-[12px] sm:text-[11.5px] font-semibold text-ink bg-surface shadow-[inset_0_0_0_1px_#E3E3E3,0_1px_0_rgba(0,0,0,.05)]">Ver / editar</span>
                 : <span className="text-[11.5px] leading-tight text-ink3">{paused ? "Stand by" : active ? "En curso" : "Pendiente"}</span>}
             </button>
           </li>

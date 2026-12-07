@@ -177,10 +177,12 @@ export default function App() {
   async function handleEditStage(stageId, newData) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
-    const { error } = await ordersApi.editStage(order, stageId, newData, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return; }
+    const { error, unchanged, version } = await ordersApi.editStage(order, stageId, newData, session.user.email);
+    if (error) { notify(SAVE_ERROR, "error"); return false; }
+    if (unchanged) { notify("No hay cambios que guardar."); return true; }
     await loadOrders();
-    notify(`${STAGES[stageId - 1].name} corregida: v${(order.stages[stageId].editHistory?.length || 0) + 2}.`);
+    notify(`${STAGES[stageId - 1].name} editada: ahora en v${version}. El cambio quedó en la auditoría.`);
+    return true;
   }
 
   // Catálogos de Configuración: orígenes de venta y transportadoras
