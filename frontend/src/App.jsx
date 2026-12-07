@@ -7,7 +7,8 @@ import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
 import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
 import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
-import { fetchMyRole } from "./services/roles";
+import { fetchMyRole, fetchUserNames } from "./services/roles";
+import { setUserNames } from "./utils/format";
 import { fetchCustomers, ensureCustomer } from "./services/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
 import LoginScreen from "./components/auth/LoginScreen";
@@ -64,7 +65,8 @@ export default function App() {
   const [origins, setOrigins] = useState([]); // null = no se pudieron cargar
   const [carriers, setCarriers] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
-  const [customers, setCustomers] = useState([]); // null = no se pudieron cargar (la búsqueda queda vacía)
+  const [customers, setCustomers] = useState([]);
+  const [, setNamesLoaded] = useState(0); // re-render al cargar los nombres de usuario // null = no se pudieron cargar (la búsqueda queda vacía)
   const [pushEnabled, setPushEnabled] = useState(false);
   const [toast, setToast] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -136,7 +138,7 @@ export default function App() {
     if (!session) return;
     loadOrders();
     loadSlaSettings();
-    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
+    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); fetchUserNames().then((m) => { setUserNames(m); setNamesLoaded((n) => n + 1); }); }
     const unsubscribe = subscribeToChanges({ onOrders: loadOrders, onSettings: loadSlaSettings });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };

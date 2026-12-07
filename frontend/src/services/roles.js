@@ -12,6 +12,13 @@ export async function fetchMyRole(userId) {
   return data?.role || "operador";
 }
 
+// Nombre de cada usuario por correo, para mostrar en la auditoría. {} si la función aún no existe.
+export async function fetchUserNames() {
+  const { data, error } = await supabase.rpc("user_names");
+  if (error || !data) return {};
+  return Object.fromEntries(data.filter((u) => u.email && u.nombre).map((u) => [u.email.toLowerCase(), u.nombre.trim()]));
+}
+
 // Actividad de configuración (solo admin; la escriben triggers de la base)
 export async function fetchActivity(limit = 500) {
   const { data, error } = await supabase.from("activity_log").select("id, ts, user_email, entity, action, details").order("ts", { ascending: false }).limit(limit);

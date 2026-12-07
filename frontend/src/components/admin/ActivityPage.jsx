@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { History, Package, Settings2, RefreshCw } from "lucide-react";
 import { fetchActivity } from "../../services/roles";
 import { STAGES } from "../../constants/stages";
-import { fmtShort, shortUser } from "../../utils/format";
+import { fmtShort, userLabel } from "../../utils/format";
 import Button from "../ui/Button";
 import Badge from "../ui/Badge";
 
@@ -63,7 +63,7 @@ export default function ActivityPage({ orders, onOpenOrder }) {
       <div className="card p-3 flex flex-col sm:flex-row gap-2">
         <select value={user} onChange={(e) => setUser(e.target.value)} className="field sm:max-w-[260px]" aria-label="Usuario">
           <option value="">Todos los usuarios</option>
-          {users.map((u) => <option key={u} value={u}>{u}</option>)}
+          {users.map((u) => <option key={u} value={u}>{userLabel(u)}</option>)}
         </select>
         <select value={kind} onChange={(e) => setKind(e.target.value)} className="field sm:max-w-[200px]" aria-label="Tipo">
           <option value="todo">Todo</option>
@@ -93,7 +93,7 @@ export default function ActivityPage({ orders, onOpenOrder }) {
                 <div className="min-w-0 flex-1">
                   <p className="text-[13.5px]">{e.text}</p>
                   <p className="text-[12px] text-ink2 mt-0.5 num">
-                    {fmtShort(e.ts)} · <b className="font-semibold text-ink">{shortUser(e.user)}</b>
+                    {fmtShort(e.ts)} · <b className="font-semibold text-ink">{userLabel(e.user)}</b>
                     {e.orderId && <> · {e.orderId} · {e.cliente}</>}
                   </p>
                 </div>

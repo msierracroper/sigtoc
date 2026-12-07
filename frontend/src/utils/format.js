@@ -36,4 +36,17 @@ export function fmtElapsed(elapsedMin) {
   return elapsedMin < 60 ? String(Math.floor(elapsedMin)) : fmtMinutes(elapsedMin);
 }
 
-export function shortUser(email) { return email ? email.split("@")[0] : "—"; }
+// Nombres de los usuarios por correo (se cargan al iniciar sesión con setUserNames).
+let userNames = {};
+export function setUserNames(map) { userNames = map || {}; }
+const accountOf = (email) => (email ? email.split("@")[0] : "—");
+const nameOf = (email) => (email ? userNames[email.toLowerCase()] : null);
+
+// Forma corta: el nombre si se conoce; si no, la cuenta ("asesor4")
+export function shortUser(email) { return nameOf(email) || accountOf(email); }
+
+// Forma completa para la auditoría: "Laura Gómez (asesor4)"; sin nombre, solo la cuenta
+export function userLabel(email) {
+  const name = nameOf(email);
+  return name ? `${name} (${accountOf(email)})` : accountOf(email);
+}

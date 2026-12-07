@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, CheckCircle2, AlertTriangle, ClipboardList, Bell, Hourglass, PackageCheck, PauseCircle, PlayCircle } from "lucide-react";
 import { STAGES } from "../../constants/stages";
-import { fmtShort, fmtMinutes, fmtElapsed, shortUser } from "../../utils/format";
+import { fmtShort, fmtMinutes, fmtElapsed, shortUser, userLabel } from "../../utils/format";
 import { slaStatus } from "../../utils/sla";
 import { OrderStatusBadge } from "../ui/Badge";
 import Button from "../ui/Button";
@@ -160,7 +160,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
               {order.audit_log.slice().reverse().map((a, i) => (
                 <li key={i} className="py-2 border-b border-line2 last:border-0 text-[13px]">
                   <p>{a.action}</p>
-                  <p className="text-[12px] text-ink2 mt-0.5 num">{fmtShort(a.ts)} · {shortUser(a.user)}</p>
+                  <p className="text-[12px] text-ink2 mt-0.5 num">{fmtShort(a.ts)} · {userLabel(a.user)}</p>
                 </li>
               ))}
             </ol>
