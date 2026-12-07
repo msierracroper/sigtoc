@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Layers, BarChart3, Clock3, Bell, BellOff, Search, Menu, X, LogOut, MonitorPlay, Tags, Truck, Users, History, KeyRound } from "lucide-react";
+import { Layers, BarChart3, Clock3, Bell, BellOff, Search, Menu, X, LogOut, MonitorPlay, Tags, Truck, Wallet, Users, History, KeyRound } from "lucide-react";
 import AlertBell from "./AlertBell";
 
 export const ORDER_VIEWS = [
@@ -21,7 +21,7 @@ function NavItem({ icon: Icon, label, active, onClick, count }) {
 
 export default function AppShell({
   email, isAdmin, page, ordersView, alertsCount, orders, slaSettings, now, search, onSearch,
-  onNavigate, onOpenOrder, onOpenSla, onOpenOrigins, onOpenCarriers, pushEnabled, onTogglePush, onLogout, onChangePassword, children,
+  onNavigate, onOpenOrder, onOpenSla, onOpenOrigins, onOpenCarriers, onOpenPayments, pushEnabled, onTogglePush, onLogout, onChangePassword, children,
 }) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -59,6 +59,7 @@ export default function AppShell({
           <NavItem icon={Clock3} label="Configuración de SLA" onClick={() => { onOpenSla(); setDrawer(false); }} />
           <NavItem icon={Tags} label="Orígenes de venta" onClick={() => { onOpenOrigins(); setDrawer(false); }} />
           <NavItem icon={Truck} label="Transportadoras" onClick={() => { onOpenCarriers(); setDrawer(false); }} />
+          <NavItem icon={Wallet} label="Formas de pago" onClick={() => { onOpenPayments(); setDrawer(false); }} />
           <NavItem icon={Users} label="Usuarios" active={page === "users"} onClick={() => go("users")} />
           <NavItem icon={History} label="Actividad" active={page === "activity"} onClick={() => go("activity")} />
         </>

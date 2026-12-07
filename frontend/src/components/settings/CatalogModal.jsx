@@ -25,6 +25,15 @@ export const CATALOGS = {
     duplicate: "Ya existe una transportadora con ese nombre.",
     footer: "Las transportadoras ocultas no aparecen al despachar, pero se conservan en los pedidos que ya las usan. Renombrar no cambia los pedidos anteriores.",
   },
+  payments: {
+    title: "Formas de pago",
+    subtitle: "Opciones del campo “Forma de pago” del pedido.",
+    newLabel: "Nueva forma de pago",
+    placeholder: "Ej: Transferencia, Nequi, Sistecrédito…",
+    empty: "Aún no hay formas de pago. Agrega la primera arriba.",
+    duplicate: "Ya existe una forma de pago con ese nombre.",
+    footer: "Las formas de pago ocultas no aparecen al registrar el pago, pero se conservan en los pedidos que ya las usan. Renombrar no cambia los pedidos anteriores.",
+  },
 };
 
 export default function CatalogModal({ kind, items: origins, onClose, onCreate, onUpdate }) {

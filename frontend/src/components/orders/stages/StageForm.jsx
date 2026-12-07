@@ -9,6 +9,7 @@ import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import SwitchRow from "../../ui/SwitchRow";
 import PaymentPanel from "../PaymentPanel";
+import CatalogSelect from "../CatalogSelect";
 
 // Selector de modo de entrega (radio accesible con apariencia de tarjeta)
 export function DeliveryModePicker({ value, onChange }) {
@@ -42,26 +43,6 @@ function ActionBar({ children, missing, note }) {
           ? <p className="flex items-start gap-1.5 mt-2 text-[13px] font-medium text-crit"><AlertCircle size={15} className="flex-none mt-px text-critBar" />{missing}</p>
           : note && <p className="text-[12.5px] text-ink2 mt-2">{note}</p>}
       </div>
-    </div>
-  );
-}
-
-// Origen de la venta (obligatorio). Las opciones se administran en Configuración → Orígenes de venta.
-// Selector de un catálogo administrable (orígenes de venta, transportadoras). Obligatorio.
-function CatalogSelect({ id, label, placeholder, missing, empty, value, onChange, items }) {
-  const active = (items || []).filter((o) => o.active || o.name === value);
-  return (
-    <div>
-      <label className="label" htmlFor={id}>{label} <span className="text-crit">*</span></label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
-        className={`field appearance-none bg-no-repeat bg-[right_12px_center] bg-[length:14px] pr-9 cursor-pointer ${value ? "" : "text-ink3"}`}
-        style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23616161' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}>
-        <option value="" disabled>{placeholder}</option>
-        {active.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
-      </select>
-      {items === null
-        ? <p className="text-[12.5px] text-crit mt-1.5">{missing}</p>
-        : active.length === 0 && <p className="text-[12.5px] text-ink2 mt-1.5">{empty}</p>}
     </div>
   );
 }
@@ -106,7 +87,7 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
@@ -186,7 +167,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           description={preventa ? "Al finalizar Ingreso, el pedido queda en espera de mercancía: Bodega y su SLA arrancan cuando marques que llegó." : "Los productos aún no están en bodega."} />
         {order && onSetPaid && (
           <div className="pt-4 border-t border-line2">
-            <PaymentPanel order={order} onSetPaid={onSetPaid} onSetProof={onSetProof} embedded />
+            <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetPaid={onSetPaid} onSetProof={onSetProof} embedded />
           </div>
         )}
         <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfPath ? "Sube el PDF del pedido para continuar." : null}

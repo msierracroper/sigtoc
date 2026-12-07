@@ -78,7 +78,7 @@ function Stepper({ order, sla, onView }) {
   );
 }
 
-export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers }) {
+export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod }) {
   const [viewingStage, setViewingStage] = useState(null);
   const sla = slaStatus(order, slaSettings, now);
   const stage = STAGES[order.current_stage - 1];
@@ -144,7 +144,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
               </div>
               <div className="p-4 sm:p-5">
                 <StageForm key={`${order.id}-${order.current_stage}`} order={order} orderId={order.id} stageId={order.current_stage}
-                  origins={origins} carriers={carriers} onSetPaid={onSetPaid} onSetProof={onSetProof} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
+                  origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetPaid={onSetPaid} onSetProof={onSetProof} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
                   onFinalize={(data) => onFinalizeStage(order.current_stage, data)} />
                 <IssueActions onPause={onPause} onCancel={onCancelOrder} />
               </div>
@@ -153,7 +153,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
         </section>
 
         <aside className="lg:col-span-5 space-y-4">
-          {!paymentInForm && <PaymentPanel order={order} onSetPaid={onSetPaid} onSetProof={onSetProof} readOnly={order.status === "cancelado"} />}
+          {!paymentInForm && <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetPaid={onSetPaid} onSetProof={onSetProof} readOnly={order.status === "cancelado"} />}
           <div className="card">
             <h3 className="flex items-center gap-2 px-4 pt-4 pb-2 font-semibold"><ClipboardList size={16} className="text-ink2" /> Registro de auditoría</h3>
             <ol className="px-4 pb-3 max-h-64 overflow-y-auto">

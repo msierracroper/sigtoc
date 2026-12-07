@@ -5,11 +5,13 @@ import { fmtShort, shortUser } from "../../utils/format";
 import Badge from "../ui/Badge";
 import FileSlot from "../documents/FileSlot";
 import SwitchRow from "../ui/SwitchRow";
+import CatalogSelect from "./CatalogSelect";
 
 // Pago del pedido: se puede confirmar en cualquier etapa (y desmarcar); cada cambio queda en la auditoría.
-export default function PaymentPanel({ order, onSetPaid, onSetProof, readOnly, embedded }) {
+export default function PaymentPanel({ order, paymentMethods, onSetPaymentMethod, onSetPaid, onSetProof, readOnly, embedded }) {
   const payment = order.payment || {};
   const [busy, setBusy] = useState(false);
+  const [savingMethod, setSavingMethod] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
@@ -17,6 +19,12 @@ export default function PaymentPanel({ order, onSetPaid, onSetProof, readOnly, e
     setBusy(true);
     await onSetPaid(checked);
     setBusy(false);
+  }
+
+  async function changeMethod(method) {
+    setSavingMethod(true);
+    await onSetPaymentMethod(method);
+    setSavingMethod(false);
   }
 
   async function handleFile(e) {
@@ -36,6 +44,13 @@ export default function PaymentPanel({ order, onSetPaid, onSetProof, readOnly, e
         <h3 className="flex items-center gap-2 font-semibold"><CreditCard size={16} className="text-ink2" /> Pago</h3>
         {payment.paid ? <Badge tone="success">Pagado</Badge> : <Badge tone="neutral">Pendiente</Badge>}
       </div>
+
+      {onSetPaymentMethod && !(readOnly && !payment.method) && (
+        <CatalogSelect id={`forma-pago-${order.id}`} label="Forma de pago" placeholder="Sin definir" required={false}
+          value={payment.method || ""} onChange={changeMethod} items={paymentMethods} disabled={savingMethod || readOnly}
+          missing="No se pudieron cargar las formas de pago."
+          empty="Aún no hay formas de pago configuradas. Un administrador puede agregarlas en Administración → Formas de pago." />
+      )}
 
       <SwitchRow label="El pedido ya está pagado" checked={payment.paid} onChange={toggle} disabled={busy || readOnly} tone="ok" />
       {payment.paid && payment.paidBy && (

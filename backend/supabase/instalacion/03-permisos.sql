@@ -17,7 +17,8 @@ grant select, insert, update, delete on
   public.sale_origins,
   public.carriers,
   public.user_roles,
-  public.customers
+  public.customers,
+  public.payment_methods
 to authenticated;
 
 -- Actividad: solo lectura (la escriben los triggers del sistema)

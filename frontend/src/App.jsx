@@ -59,9 +59,10 @@ export default function App() {
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [showSlaSettings, setShowSlaSettings] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [catalogModal, setCatalogModal] = useState(null); // "origins" | "carriers" | null
+  const [catalogModal, setCatalogModal] = useState(null); // "origins" | "carriers" | "payments" | null
   const [origins, setOrigins] = useState([]); // null = no se pudieron cargar
   const [carriers, setCarriers] = useState([]);
+  const [paymentMethods, setPaymentMethods] = useState([]);
   const [customers, setCustomers] = useState([]); // null = no se pudieron cargar (la búsqueda queda vacía)
   const [pushEnabled, setPushEnabled] = useState(false);
   const [toast, setToast] = useState(null);
@@ -122,7 +123,7 @@ export default function App() {
 
   async function loadCatalog(kind) {
     const items = await fetchCatalog(kind);
-    (kind === "origins" ? setOrigins : setCarriers)(items);
+    ({ origins: setOrigins, carriers: setCarriers, payments: setPaymentMethods })[kind](items);
   }
 
   async function loadSlaSettings() {
@@ -134,7 +135,7 @@ export default function App() {
     if (!session) return;
     loadOrders();
     loadSlaSettings();
-    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
+    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
     const unsubscribe = subscribeToChanges({ onOrders: loadOrders, onSettings: loadSlaSettings });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };
@@ -227,6 +228,15 @@ export default function App() {
     notify(paid ? `Pedido ${order.id} marcado como pagado.` : `Se desmarcó el pago de ${order.id}.`);
   }
 
+  async function handleSetPaymentMethod(method) {
+    const order = orders.find((o) => o.id === selectedId);
+    if (!order) return;
+    const { error } = await ordersApi.setPaymentMethod(order, method, session.user.email);
+    if (error) { notify(SAVE_ERROR, "error"); return; }
+    await loadOrders();
+    notify(method ? `Forma de pago: ${method}.` : "Se quitó la forma de pago.");
+  }
+
   async function handleSetProof(path) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
@@ -287,7 +297,7 @@ export default function App() {
       <AppShell
         email={session.user.email} isAdmin={isAdmin} page={page} ordersView={ordersTab} alertsCount={alertsCount}
         orders={orders} slaSettings={slaSettings} now={now} search={search} onSearch={setSearch}
-        onNavigate={navigate} onOpenOrder={openOrder} onOpenSla={() => setShowSlaSettings(true)} onOpenOrigins={() => setCatalogModal("origins")} onOpenCarriers={() => setCatalogModal("carriers")}
+        onNavigate={navigate} onOpenOrder={openOrder} onOpenSla={() => setShowSlaSettings(true)} onOpenOrigins={() => setCatalogModal("origins")} onOpenCarriers={() => setCatalogModal("carriers")} onOpenPayments={() => setCatalogModal("payments")}
         pushEnabled={pushEnabled} onTogglePush={togglePush} onLogout={() => auth.signOut()} onChangePassword={() => setShowPassword(true)}>
         {page === "reports" && isAdmin ? (
           <ReportsView orders={orders} slaSettings={slaSettings} now={now} onOpenOrder={openOrder} />
@@ -296,7 +306,7 @@ export default function App() {
         ) : page === "activity" && isAdmin ? (
           <ActivityPage orders={orders} onOpenOrder={openOrder} />
         ) : selected ? (
-          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
+          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onSetPaid={handleSetPaid} onSetProof={handleSetProof} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />
@@ -308,7 +318,7 @@ export default function App() {
 
       {showNewOrder && <NewOrderModal customers={customers} onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
       {catalogModal && isAdmin && (
-        <CatalogModal kind={catalogModal} items={(catalogModal === "origins" ? origins : carriers) || []} onClose={() => setCatalogModal(null)}
+        <CatalogModal kind={catalogModal} items={({ origins, carriers, payments: paymentMethods })[catalogModal] || []} onClose={() => setCatalogModal(null)}
           onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)} />
       )}
       {showSlaSettings && isAdmin && <SlaSettingsModal current={slaSettings} onClose={() => setShowSlaSettings(false)} onSave={handleSaveSlaSettings} />}

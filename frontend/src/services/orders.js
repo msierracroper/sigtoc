@@ -185,6 +185,15 @@ export async function setPaid(order, paid, userEmail) {
   return { error };
 }
 
+// Forma de pago del pedido (nombre del catálogo; "" = sin definir). Queda en la auditoría.
+export async function setPaymentMethod(order, method, userEmail) {
+  const ts = nowIso();
+  const payment = { ...(order.payment || {}), method: method || null };
+  const audit_log = [...order.audit_log, { ts, user: userEmail, action: method ? `Forma de pago: ${method}.` : "Se quitó la forma de pago." }];
+  const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
+  return { error };
+}
+
 // Guarda (o quita, con path = null) el comprobante de pago
 export async function setPaymentProof(order, path, userEmail) {
   const ts = nowIso();
