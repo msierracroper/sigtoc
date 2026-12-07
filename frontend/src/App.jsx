@@ -6,6 +6,7 @@ import * as ordersApi from "./services/orders";
 import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
 import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
+import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
 import { fetchMyRole } from "./services/roles";
 import { fetchCustomers, ensureCustomer } from "./services/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
@@ -227,16 +228,32 @@ export default function App() {
     const { error } = await ordersApi.setPaid(order, paid, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
-    notify(paid ? `Pedido ${order.id} marcado como pagado.` : `Se desmarcó el pago de ${order.id}.`);
+    const confirmable = order.payment?.requiresConfirmation;
+    notify(confirmable
+      ? (paid ? `Pago de ${order.id} confirmado. Ya se puede facturar.` : `Se quitó la confirmación del pago de ${order.id}.`)
+      : (paid ? `Pedido ${order.id} marcado como pagado.` : `Se desmarcó el pago de ${order.id}.`));
   }
 
   async function handleSetPaymentMethod(method) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
-    const { error } = await ordersApi.setPaymentMethod(order, method, session.user.email);
+    const item = (paymentMethods || []).find((m) => m.name === method);
+    const rules = { requiresConfirmation: !!item?.requires_confirmation, requiresAuthCode: !!item?.requires_auth_code };
+    const { error } = await ordersApi.setPaymentMethod(order, method, rules, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
-    notify(method ? `Forma de pago: ${method}.` : "Se quitó la forma de pago.");
+    notify(!method ? "Se quitó la forma de pago." : rules.requiresConfirmation
+      ? `Forma de pago: ${method}. El pago queda sin confirmar hasta que alguien lo confirme.` : `Forma de pago: ${method}.`);
+  }
+
+  async function handleSetAuthCode(code) {
+    const order = orders.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error } = await ordersApi.setAuthCode(order, code, session.user.email);
+    if (error) { notify(SAVE_ERROR, "error"); return false; }
+    await loadOrders();
+    notify(code.trim() ? "Código de autorización guardado." : "Código de autorización quitado.");
+    return true;
   }
 
   async function handleSetProof(path) {
@@ -270,6 +287,7 @@ export default function App() {
   async function handleFinalizeStage(stageId, data) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
+    if (stageId === 3 && paymentPendingConfirmation(order)) { notify(PENDING_CONFIRMATION_MESSAGE, "error"); return; }
     const { error } = await ordersApi.finalizeStage(order, stageId, data, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
@@ -308,7 +326,7 @@ export default function App() {
         ) : page === "activity" && isAdmin ? (
           <ActivityPage orders={orders} onOpenOrder={openOrder} />
         ) : selected ? (
-          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
+          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onSetPaid={handleSetPaid} onSetProof={handleSetProof} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />

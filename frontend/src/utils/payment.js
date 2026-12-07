@@ -1,0 +1,11 @@
+// Reglas del pago según la forma de pago elegida. Las reglas se copian al pedido al elegir la forma
+// de pago (payment.requiresConfirmation / payment.requiresAuthCode), así renombrar o cambiar la
+// configuración después no altera los pedidos que ya la usan.
+
+// Transferencia (o cualquier forma que requiera confirmación) sin confirmar: no se puede facturar
+export function paymentPendingConfirmation(order) {
+  const p = order?.payment || {};
+  return !!(p.method && p.requiresConfirmation && !p.paid);
+}
+
+export const PENDING_CONFIRMATION_MESSAGE = "El pago no está confirmado: alguien debe confirmarlo en el panel de Pago antes de facturar.";

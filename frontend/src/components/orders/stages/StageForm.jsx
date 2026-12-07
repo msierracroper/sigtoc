@@ -10,6 +10,7 @@ import SerialListEditor from "./SerialListEditor";
 import SwitchRow from "../../ui/SwitchRow";
 import PaymentPanel from "../PaymentPanel";
 import CatalogSelect from "../CatalogSelect";
+import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "../../../utils/payment";
 
 // Selector de modo de entrega (radio accesible con apariencia de tarjeta)
 export function DeliveryModePicker({ value, onChange }) {
@@ -87,7 +88,7 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onSetPaid, onSetProof, onSetPickup, onSaveDraft }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
@@ -167,7 +168,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           description={preventa ? "Al finalizar Ingreso, el pedido queda en espera de mercancía: Bodega y su SLA arrancan cuando marques que llegó." : "Los productos aún no están en bodega."} />
         {order && onSetPaid && (
           <div className="pt-4 border-t border-line2">
-            <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetPaid={onSetPaid} onSetProof={onSetProof} embedded />
+            <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} embedded />
           </div>
         )}
         <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfPath ? "Sube el PDF del pedido para continuar." : null}
@@ -192,13 +193,14 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
     );
   }
   if (stageId === 3) {
+    const pendingPayment = paymentPendingConfirmation(order);
     return (
       <div>
         <div className="mb-3">{status}</div>
         <label className="label" htmlFor="factura">Número de factura</label>
         <input id="factura" value={factura} onChange={(e) => setFactura(e.target.value)} placeholder="Ej: FE-2026-9041" className="field" />
-        <ActionBar missing={!factura.trim() ? "Escribe el número de factura para continuar." : null}>
-          {finishBtn(!factura.trim(), () => ({ factura: factura.trim() }))}
+        <ActionBar missing={pendingPayment ? PENDING_CONFIRMATION_MESSAGE : !factura.trim() ? "Escribe el número de factura para continuar." : null}>
+          {finishBtn(!factura.trim() || pendingPayment, () => ({ factura: factura.trim() }))}
         </ActionBar>
       </div>
     );

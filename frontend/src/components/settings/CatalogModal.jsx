@@ -32,7 +32,12 @@ export const CATALOGS = {
     placeholder: "Ej: Transferencia, Nequi, Sistecrédito…",
     empty: "Aún no hay formas de pago. Agrega la primera arriba.",
     duplicate: "Ya existe una forma de pago con ese nombre.",
-    footer: "Las formas de pago ocultas no aparecen al registrar el pago, pero se conservan en los pedidos que ya las usan. Renombrar no cambia los pedidos anteriores.",
+    footer: "Las formas de pago ocultas no aparecen al registrar el pago, pero se conservan en los pedidos que ya las usan. Renombrar o cambiar las reglas no cambia los pedidos anteriores.",
+    // Reglas por opción (columnas de payment_methods)
+    flags: [
+      { key: "requires_confirmation", label: "Requiere confirmación", hint: "El pago queda sin confirmar y no deja facturar hasta que alguien lo confirme (ej. transferencia)." },
+      { key: "requires_auth_code", label: "Pide código de autorización", hint: "Muestra el campo “Código de autorización” (ej. tarjetas)." },
+    ],
   },
 };
 
@@ -70,7 +75,7 @@ export default function CatalogModal({ kind, items: origins, onClose, onCreate, 
       <ul className="mt-4 divide-y divide-line2">
         {origins.length === 0 && <li className="py-6 text-center text-ink2">{t.empty}</li>}
         {origins.map((o) => (
-          <li key={o.id} className="py-2.5 flex items-center gap-2">
+          <li key={o.id} className="py-2.5 flex flex-wrap items-center gap-2">
             {editing?.id === o.id ? (
               <>
                 <input autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })}
@@ -85,11 +90,26 @@ export default function CatalogModal({ kind, items: origins, onClose, onCreate, 
                 {!o.active && <Badge tone="neutral">Oculto</Badge>}
                 <Button size="sm" icon={Pencil} onClick={() => setEditing({ id: o.id, name: o.name })} aria-label={`Renombrar ${o.name}`}>Renombrar</Button>
                 <Button size="sm" icon={o.active ? EyeOff : Eye} onClick={() => onUpdate(o.id, { active: !o.active })}>{o.active ? "Ocultar" : "Mostrar"}</Button>
+                {t.flags && (
+                  <div className="basis-full flex flex-wrap gap-x-4 gap-y-1 pl-0.5">
+                    {t.flags.map((f) => (
+                      <label key={f.key} title={f.hint} className="inline-flex items-center gap-1.5 text-[12.5px] text-ink2 cursor-pointer">
+                        <input type="checkbox" checked={!!o[f.key]} onChange={(e) => onUpdate(o.id, { [f.key]: e.target.checked })} className="w-4 h-4 accent-[#303030]" />
+                        {f.label}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </li>
         ))}
       </ul>
+      {t.flags && (
+        <ul className="text-[12.5px] text-ink2 mt-3 space-y-0.5">
+          {t.flags.map((f) => <li key={f.key}><b className="font-semibold text-ink">{f.label}:</b> {f.hint}</li>)}
+        </ul>
+      )}
       <p className="text-[12.5px] text-ink2 mt-3">{t.footer}</p>
     </Modal>
   );

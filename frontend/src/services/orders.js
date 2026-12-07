@@ -183,18 +183,47 @@ export async function resumeOrder(order, userEmail) {
 // Marca o desmarca el pago (cualquier etapa). Queda en la auditoría quién lo hizo.
 export async function setPaid(order, paid, userEmail) {
   const ts = nowIso();
-  const payment = { ...(order.payment || {}), paid, paidBy: paid ? userEmail : null, paidAt: paid ? ts : null };
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action: paid ? "Pedido marcado como pagado." : "Se desmarcó el pago del pedido." }];
+  const prev = order.payment || {};
+  const payment = { ...prev, paid, paidBy: paid ? userEmail : null, paidAt: paid ? ts : null };
+  const action = prev.requiresConfirmation
+    ? (paid ? `Pago por ${prev.method} confirmado.` : `Se quitó la confirmación del pago por ${prev.method}.`)
+    : (paid ? "Pedido marcado como pagado." : "Se desmarcó el pago del pedido.");
+  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
   const whatsapp_log = paid ? [...order.whatsapp_log, { ts, text: `Pago del pedido ${order.id} confirmado.` }] : order.whatsapp_log;
   const { error } = await supabase.from("orders").update({ payment, audit_log, whatsapp_log }).eq("id", order.id);
   return { error };
 }
 
 // Forma de pago del pedido (nombre del catálogo; "" = sin definir). Queda en la auditoría.
-export async function setPaymentMethod(order, method, userEmail) {
+// rules = { requiresConfirmation, requiresAuthCode } de la forma de pago elegida (se copian al pedido).
+// Si la nueva forma requiere confirmación, el pago vuelve a quedar sin confirmar.
+export async function setPaymentMethod(order, method, rules, userEmail) {
   const ts = nowIso();
-  const payment = { ...(order.payment || {}), method: method || null };
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action: method ? `Forma de pago: ${method}.` : "Se quitó la forma de pago." }];
+  const prev = order.payment || {};
+  const requiresConfirmation = !!(method && rules?.requiresConfirmation);
+  const requiresAuthCode = !!(method && rules?.requiresAuthCode);
+  const resetPaid = requiresConfirmation && prev.paid;
+  const payment = {
+    ...prev, method: method || null, requiresConfirmation, requiresAuthCode,
+    authCode: requiresAuthCode ? prev.authCode || null : null,
+    ...(resetPaid ? { paid: false, paidBy: null, paidAt: null } : {}),
+  };
+  const action = !method ? "Se quitó la forma de pago."
+    : `Forma de pago: ${method}${requiresConfirmation ? " (pago sin confirmar)" : ""}.`;
+  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
+  const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
+  return { error };
+}
+
+// Código de autorización del pago con tarjeta
+export async function setAuthCode(order, code, userEmail) {
+  const ts = nowIso();
+  const prev = order.payment || {};
+  const value = code.trim() || null;
+  const payment = { ...prev, authCode: value };
+  const action = !value ? "Se quitó el código de autorización."
+    : prev.authCode ? `Código de autorización cambiado: ${prev.authCode} → ${value}.` : `Código de autorización: ${value}.`;
+  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
   const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
   return { error };
 }

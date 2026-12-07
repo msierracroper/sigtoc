@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabaseClient";
 export const CATALOG_TABLES = { origins: "sale_origins", carriers: "carriers", payments: "payment_methods" };
 
 export async function fetchCatalog(kind) {
-  const { data, error } = await supabase.from(CATALOG_TABLES[kind]).select("id, name, active").order("name", { ascending: true });
+  const { data, error } = await supabase.from(CATALOG_TABLES[kind]).select(kind === "payments" ? "id, name, active, requires_confirmation, requires_auth_code" : "id, name, active").order("name", { ascending: true });
   if (error) return null;
   return data || [];
 }
