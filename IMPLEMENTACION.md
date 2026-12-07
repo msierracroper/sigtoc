@@ -28,6 +28,7 @@ Con ese correo se crean Supabase y Cloudflare, así **ellos son dueños** de los
 
 1. **SQL Editor → New query**: pega todo `backend/supabase/instalacion/01-esquema.sql` → **Run**.
    Crea tablas, permisos (RLS), el bucket privado de archivos, los catálogos iniciales y Realtime.
+   Si la app muestra *permission denied for table …*, corre también `backend/supabase/instalacion/03-permisos.sql` (los proyectos nuevos de Supabase no dan permisos automáticos a las tablas; el `01` ya lo incluye al final).
 2. **Crear las cuentas.** Lo más simple: crea la primera cuenta (la tuya o la del jefe) con el script o a mano y hazla admin (ver abajo); desde ahí, los admins crean, editan, restablecen contraseñas, desactivan y eliminan usuarios en **Administración → Usuarios** (requiere la función `admin-users` del paso 4). Para cargar las 13 de una vez, usa el script (desde tu PC, en la carpeta del proyecto):
    - En `backend/backup/` crea `backup.env` desde `backup.env.example` con la URL y la clave `service_role` del cliente (`BACKUP_DIR` puede ser cualquier carpeta).
    - Llena un CSV como `backend/backup/usuarios.ejemplo.csv` (`nombre;correo;rol`, se puede guardar desde Excel como *CSV delimitado*). Rol: `admin` u `operador`.
