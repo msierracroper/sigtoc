@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Truck, Store, ArrowRight, Check, Loader2, AlertCircle } from "lucide-react";
+import { ArrowRight, Check, Loader2, AlertCircle } from "lucide-react";
 import { fmtShort, shortUser } from "../../../utils/format";
 import { emptyItem, itemsFromData, cleanItems, firstIncompleteRow, stageDataFromItems } from "../../../utils/items";
 import { STAGES } from "../../../constants/stages";
@@ -10,17 +10,14 @@ import SerialListEditor from "./SerialListEditor";
 import SwitchRow from "../../ui/SwitchRow";
 import PaymentPanel from "../PaymentPanel";
 import CatalogSelect from "../CatalogSelect";
+import { DELIVERY_MODES } from "../../../constants/delivery";
 import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "../../../utils/payment";
 
 // Selector de modo de entrega (radio accesible con apariencia de tarjeta)
 export function DeliveryModePicker({ value, onChange }) {
-  const opts = [
-    { id: "guia", label: "Envío con guía", icon: Truck },
-    { id: "tienda", label: "Entrega en tienda", icon: Store },
-  ];
   return (
-    <div role="radiogroup" aria-label="Modo de entrega" className="grid grid-cols-2 gap-2">
-      {opts.map((o) => {
+    <div role="radiogroup" aria-label="Modo de entrega" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      {DELIVERY_MODES.map((o) => {
         const on = value === o.id;
         return (
           <button key={o.id} role="radio" aria-checked={on} onClick={() => onChange(o.id)}
@@ -29,6 +26,18 @@ export function DeliveryModePicker({ value, onChange }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// Observación general de la entrega a domicilio (opcional)
+export function ObservationField({ id = "observacion", value, onChange }) {
+  return (
+    <div>
+      <label className="label" htmlFor={id}>Observación general</label>
+      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3}
+        placeholder="Ej: dirección, quién recibe, horario o indicaciones para el domiciliario"
+        className="field h-auto py-2.5 resize-y min-h-[84px]" />
     </div>
   );
 }
@@ -102,6 +111,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [transportadora, setTransportadora] = useState(d.transportadora ?? "");
   const [guiaNumero, setGuiaNumero] = useState(d.guiaNumero ?? "");
   const [guiaFilePath, setGuiaFilePath] = useState(d.guiaFilePath ?? null);
+  const [observacion, setObservacion] = useState(d.observacion ?? "");
   const [busy, setBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState("idle"); // idle | saving | saved | error
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
@@ -110,7 +120,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
-    : { modoEntrega, transportadora, guiaNumero, guiaFilePath };
+    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion };
   const draftKey = JSON.stringify(draft);
   const lastSaved = useRef(draftKey); // en el primer render el formulario es igual a lo guardado
   const pending = useRef(null);
@@ -225,8 +235,10 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           <p className="text-[12.5px] text-ink2">Basta con el número o con el archivo; puedes registrar ambos.</p>
         </div>
       )}
+      {modoEntrega === "domicilio" && <ObservationField value={observacion} onChange={setObservacion} />}
       <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, escribe el número o sube la foto/PDF para cerrar el pedido." : "Escribe el número de guía o sube la foto/PDF para cerrar el pedido.") : null}>
         {finishBtn(missingCarrier || missingGuide, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
+          observacion: modoEntrega === "domicilio" ? observacion.trim() || null : null,
           ...(isGuide && pickup?.at ? { recogidoSinGuia: { at: pickup.at, by: pickup.by, transportadora: pickup.transportadora } } : {}) }))}
       </ActionBar>
     </div>

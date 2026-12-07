@@ -3,7 +3,7 @@ import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
-import { DeliveryModePicker, OriginSelect, CarrierSelect } from "./StageForm";
+import { DeliveryModePicker, OriginSelect, CarrierSelect, ObservationField } from "./StageForm";
 import { emptyItem, itemsFromData, stageDataFromItems } from "../../../utils/items";
 
 export default function StageEditForm({ orderId, stageId, data, onSave, onCancel, busy, origins, carriers }) {
@@ -16,6 +16,7 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
   const [modo, setModo] = useState(data?.modo || "guia");
   const [guiaNumero, setGuiaNumero] = useState(data?.guiaNumero || "");
   const [guiaFilePath, setGuiaFilePath] = useState(data?.guiaFilePath || null);
+  const [observacion, setObservacion] = useState(data?.observacion || "");
 
   function save() {
     if (stageId === 1) onSave({ ...data, pdfPath, rutPath, origen: origen || null });
@@ -23,7 +24,11 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
       onSave(stageDataFromItems(items, false));
     }
     else if (stageId === 3) onSave({ factura });
-    else onSave({ ...data, modo, transportadora: modo === "guia" ? transportadora || null : null, guiaNumero: guiaNumero.trim() || null, guiaFilePath });
+    else {
+      const guia = modo === "guia";
+      onSave({ ...data, modo, transportadora: guia ? transportadora || null : null, guiaNumero: guia ? guiaNumero.trim() || null : null,
+        guiaFilePath: guia ? guiaFilePath : null, observacion: modo === "domicilio" ? observacion.trim() || null : null });
+    }
   }
 
   return (
@@ -56,6 +61,7 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
               <GuideUploader orderId={orderId} label="Foto o PDF de la guía" uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
             </>
           )}
+          {modo === "domicilio" && <ObservationField id="observacion-edit" value={observacion} onChange={setObservacion} />}
         </div>
       )}
       <p className="text-[12.5px] text-ink2">Los datos actuales se conservan como versión anterior en el historial.</p>

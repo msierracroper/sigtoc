@@ -5,7 +5,7 @@ export const STAGES = [
   { id: 1, name: "Ingreso de Pedido", short: "Ingreso", icon: FileText, desc: "PDF del pedido + RUT" },
   { id: 2, name: "Bodega", short: "Bodega", icon: Warehouse, desc: "Verificación de seriales" },
   { id: 3, name: "Facturación", short: "Facturación", icon: Receipt, desc: "Número de factura" },
-  { id: 4, name: "Despacho y Entrega", short: "Despacho", icon: Truck, desc: "Guía o entrega en tienda" },
+  { id: 4, name: "Despacho y Entrega", short: "Despacho", icon: Truck, desc: "Envío con guía, entrega en tienda o a domicilio" },
 ];
 
 // SLA por defecto (minutos por etapa) mientras carga app_settings

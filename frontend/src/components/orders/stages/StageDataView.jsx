@@ -2,6 +2,7 @@ import React from "react";
 import DocLink from "../../documents/DocLink";
 import { itemsFromData } from "../../../utils/items";
 import { fmtShort, shortUser } from "../../../utils/format";
+import { deliveryLabel } from "../../../constants/delivery";
 
 export default function StageDataView({ stageId, data }) {
   if (!data || Object.keys(data).length === 0) return <p className="text-ink2">Sin datos.</p>;
@@ -44,8 +45,11 @@ export default function StageDataView({ stageId, data }) {
   if (stageId === 3) return <p><span className="text-ink2">Factura: </span>{data.factura || "—"}</p>;
   return (
     <div className="space-y-1">
-      <p><span className="text-ink2">Modo de entrega: </span>{data.modo === "tienda" ? "Entrega en tienda" : "Envío con guía"}</p>
-      {data.modo !== "tienda" && (
+      <p><span className="text-ink2">Modo de entrega: </span>{deliveryLabel(data.modo)}</p>
+      {data.modo === "domicilio" && (
+        <p className="whitespace-pre-line"><span className="text-ink2">Observación: </span>{data.observacion || "—"}</p>
+      )}
+      {(data.modo || "guia") === "guia" && (
         <>
           <p><span className="text-ink2">Transportadora: </span>{data.transportadora || "—"}</p>
           {data.recogidoSinGuia && (

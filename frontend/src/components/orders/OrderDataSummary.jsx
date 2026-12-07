@@ -12,8 +12,8 @@ function draftAsData(stageId, d) {
     return data.items.length || d.sinSerial ? data : null;
   }
   if (stageId === 4) {
-    if (!d.guiaNumero && !d.guiaFilePath && d.modoEntrega !== "tienda") return null;
-    return { modo: d.modoEntrega, transportadora: d.transportadora || null, guiaNumero: d.guiaNumero || null, guiaFilePath: d.guiaFilePath || null };
+    if (!d.guiaNumero && !d.guiaFilePath && !["tienda", "domicilio"].includes(d.modoEntrega)) return null;
+    return { modo: d.modoEntrega, transportadora: d.transportadora || null, guiaNumero: d.guiaNumero || null, guiaFilePath: d.guiaFilePath || null, observacion: d.observacion || null };
   }
   if (stageId === 3) return d.factura ? { factura: d.factura } : null;
   return d.origen || d.pdfPath || d.rutPath ? { origen: d.origen, preventa: d.preventa, pdfPath: d.pdfPath, rutPath: d.rutPath } : null;

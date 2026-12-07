@@ -1,4 +1,5 @@
 import { itemsFromData, itemLabel } from "./items";
+import { deliveryLabel } from "../constants/delivery";
 
 // Describe qué cambió al editar una etapa ya finalizada, campo por campo, para la auditoría.
 // Devuelve una lista de frases legibles; vacía si no cambió nada.
@@ -37,11 +38,11 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
   } else if (stageId === 3) {
     field(out, "Factura", before.factura, after.factura);
   } else if (stageId === 4) {
-    const modo = (m) => (m === "tienda" ? "Entrega en tienda" : "Envío con guía");
-    if ((before.modo || "guia") !== (after.modo || "guia")) out.push(`Modo de entrega: ${shown(modo(before.modo))} → ${shown(modo(after.modo))}`);
+    if ((before.modo || "guia") !== (after.modo || "guia")) out.push(`Modo de entrega: ${shown(deliveryLabel(before.modo))} → ${shown(deliveryLabel(after.modo))}`);
     field(out, "Transportadora", before.transportadora, after.transportadora);
     field(out, "Número de guía", before.guiaNumero, after.guiaNumero);
     file(out, "Archivo de guía", before.guiaFilePath, after.guiaFilePath);
+    field(out, "Observación", before.observacion, after.observacion);
   }
   return out;
 }
