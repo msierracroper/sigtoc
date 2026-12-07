@@ -1,0 +1,11 @@
+// Cloudflare (Workers Builds): sirve la app ya compilada (npm run build → dist/).
+// "name" debe ser igual al nombre del proyecto en el panel de Cloudflare.
+{
+  "name": "sigtoc-ccsonido",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    // Rutas como /tablero cargan la app en vez de dar 404
+    "not_found_handling": "single-page-application"
+  }
+}

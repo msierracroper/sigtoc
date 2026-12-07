@@ -1,6 +1,6 @@
 # SIGTOC · Puesta en producción para un cliente
 
-Guía para instalar SIGTOC en **cuentas nuevas del cliente** (Supabase + Cloudflare Pages), con base de datos limpia.
+Guía para instalar SIGTOC en **cuentas nuevas del cliente** (Supabase + Cloudflare), con base de datos limpia.
 El orden importa: cada paso usa datos del anterior. Anota los valores marcados con 📝; se usan más adelante.
 
 > La demo sigue funcionando aparte: tu `frontend/.env.local` apunta al proyecto de demo y no se toca.
@@ -20,7 +20,7 @@ Con ese correo se crean Supabase y Cloudflare, así **ellos son dueños** de los
 2. Organization → **Team** → invita tu correo como *Developer* o *Administrator*.
 3. 📝 **Project Settings → API**: copia `Project URL`, la clave `anon public` y la clave `service_role` (**secreta**, da acceso total: solo para el backup y nunca en el frontend).
 4. **Authentication → Sign In / Providers → Email**: desactiva **Allow new users to sign up**. Así nadie puede crearse una cuenta solo; los usuarios los creas tú.
-5. **Authentication → URL Configuration**: en *Site URL* pon la dirección de Cloudflare Pages (paso 5). Se puede completar después.
+5. **Authentication → URL Configuration**: en *Site URL* pon la dirección de Cloudflare (paso 5). Se puede completar después.
 
 **Plan:** se arranca en el gratuito. Con ~50 pedidos/día los archivos ocupan ~1 GB al mes aun comprimidos y el gratuito trae 1 GB: revisa **Project Settings → Usage** cada semana y pasa a **Pro (US$25/mes)** al llegar a ~800 MB. El gratuito no tiene backups propios: el respaldo diario del paso 6 es obligatorio desde el día uno.
 
@@ -39,7 +39,7 @@ Con ese correo se crean Supabase y Cloudflare, así **ellos son dueños** de los
 
    **Roles:** el **administrador** hace todo (reportes, configuración de SLA, orígenes, transportadoras, usuarios y actividad). El **operador** hace todo el flujo de pedidos, incluido finalizar por anomalía con su motivo, pero no ve reportes ni configuración. Después, los administradores cambian roles desde **Administración → Usuarios**, y todo cambio de configuración y de rol queda en **Administración → Actividad** junto con lo que cada usuario hace en los pedidos.
 
-   Alternativa manual: **Authentication → Users → Add user** (con *Auto Confirm User*); la cuenta entra como operador y un admin le cambia el rol. Si aún no hay ningún admin: `update public.user_roles set role = admin where email = jefe@empresa.com;` en SQL Editor.
+   Alternativa manual: **Authentication → Users → Add user** (con *Auto Confirm User*); la cuenta entra como operador y un admin le cambia el rol. Si aún no hay ningún admin: `update public.user_roles set role = 'admin' where email = 'jefe@empresa.com';` en SQL Editor.
 
 ## 4. Alertas push de SLA (Edge Function + cron)
 
@@ -58,7 +58,7 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))" # → C
 | `VAPID_PUBLIC_KEY` | clave pública del 4.1 |
 | `VAPID_PRIVATE_KEY` | clave privada del 4.1 |
 | `CRON_SECRET` | el valor aleatorio del 4.1 |
-| `SITE_URL` | la dirección de Cloudflare Pages (paso 5), ej. `https://sigtoc-ccsonido.pages.dev` |
+| `SITE_URL` | la dirección `workers.dev` de Cloudflare (paso 5) |
 
 4.3 Despliega la función (inicia sesión en la CLI con una cuenta que tenga acceso al proyecto):
 
@@ -71,21 +71,22 @@ npx supabase functions deploy admin-users --project-ref <PROJECT_REF>   # módul
 
 4.4 SQL Editor: abre `backend/supabase/instalacion/02-cron-alertas.sql`, reemplaza `<PROJECT_REF>` y `<CRON_SECRET>` y córrelo.
 
-## 5. Frontend en Cloudflare Pages (gratis, permite uso comercial)
+## 5. Frontend en Cloudflare (gratis, permite uso comercial)
 
-1. Entra a https://dash.cloudflare.com con el correo del cliente → **Workers & Pages → Create → Pages → Connect to Git**.
+Cloudflare ahora conecta los repositorios como **Worker** (despliega con `wrangler deploy`). El repo ya trae `wrangler.jsonc`, que le dice que publique la carpeta `dist`.
+
+1. Entra a https://dash.cloudflare.com con el correo del cliente → **Workers & Pages → Create → Import a repository**.
 2. Autoriza tu cuenta de GitHub y elige el repositorio de SIGTOC, rama `main`.
-3. Configuración del build:
+3. Configuración:
 
 | Campo | Valor |
 |---|---|
-| Project name | `sigtoc-ccsonido` (define la dirección: `https://sigtoc-ccsonido.pages.dev`) |
-| Framework preset | None |
+| Project name | `sigtoc-ccsonido` (**igual** al `name` de `wrangler.jsonc`; si usas otro, cámbialo también allá) |
 | Build command | `npm run build` |
-| Build output directory | `dist` |
-| Root directory | (vacío) |
+| Deploy command | `npx wrangler deploy` |
+| Root directory / Path | (vacío o `/`) |
 
-4. **Environment variables** (en *Production*), antes del primer build:
+4. **Variables del build**: en el proyecto → **Settings → Build → Variables and secrets** (son del *build*, no las de *Variables and Secrets* de runtime):
 
 | Variable | Valor |
 |---|---|
@@ -96,9 +97,9 @@ npx supabase functions deploy admin-users --project-ref <PROJECT_REF>   # módul
 
 No pongas `VITE_ALLOW_SIGNUP` (sin ella no aparece "Crear cuenta" en el login).
 
-5. **Save and Deploy**. Las rutas como `/tablero` funcionan sin configuración extra: Pages sirve la app para cualquier dirección.
+5. Despliega. La dirección queda como `https://sigtoc-ccsonido.<subdominio>.workers.dev` (la ves en el proyecto). Las rutas como `/tablero` funcionan gracias a `not_found_handling` en `wrangler.jsonc`.
 
-Si cambias una variable después, hay que volver a desplegar (**Deployments → Retry deployment**), porque se incrustan al compilar.
+Si cambias una variable después, hay que volver a desplegar (**Deployments → Retry build**), porque se incrustan al compilar.
 Si la dirección final es distinta a la que pusiste en `SITE_URL` (paso 4) o en *Site URL* (paso 2), actualízalas.
 
 **Actualizaciones:** cada push a `main` en GitHub publica automáticamente en Cloudflare (cliente) y en Vercel (demo). Lo que esté en `main` le llega al cliente: trabaja lo experimental en otra rama.
