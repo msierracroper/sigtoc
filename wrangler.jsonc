@@ -3,6 +3,8 @@
 {
   "name": "sigtoc-ccsonido",
   "compatibility_date": "2025-09-01",
+  // Publica en la dirección gratuita *.workers.dev
+  "workers_dev": true,
   "assets": {
     "directory": "./dist",
     // Rutas como /tablero cargan la app en vez de dar 404
