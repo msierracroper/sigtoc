@@ -18,10 +18,10 @@ select cron.schedule(
   '*/3 * * * *',
   $$
   select net.http_post(
-    url := 'https://immbnhtjowpjzvkublas.supabase.co/functions/v1/sla-push-check',
+    url := 'https://<PROJECT_REF>.supabase.co/functions/v1/sla-push-check',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'x-cron-secret', '4ad3df73ccd97392f24bf74476b3f98724e00e74f836eac4'
+      'x-cron-secret', '<CRON_SECRET>'
     ),
     body := '{}'::jsonb
   );
