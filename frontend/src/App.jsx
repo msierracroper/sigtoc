@@ -109,8 +109,9 @@ export default function App() {
       if (!granted) { notify("Acepta el permiso de notificaciones del navegador para activarlas.", "error"); return; }
       setPushEnabled(true);
       notify("Alertas push activadas: te avisaremos cuando un pedido esté en riesgo.");
-    } catch {
-      notify("No se pudieron configurar las alertas push.", "error");
+    } catch (e) {
+      console.error("Alertas push:", e);
+      notify(`No se pudieron configurar las alertas push. ${e?.message || ""}`.trim(), "error");
     }
   }
 

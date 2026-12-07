@@ -36,14 +36,24 @@ export async function subscribePush(userId) {
   if (permission !== "granted") return false;
 
   const reg = await navigator.serviceWorker.ready;
-  const subscription = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-  });
+  let subscription;
+  try {
+    subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY.trim()),
+    });
+  } catch (e) {
+    // Clave VAPID mal copiada, o un navegador que bloquea el servicio push (Brave, modo incógnito)
+    throw new Error(`El navegador rechazó la suscripción: revisa la clave VAPID pública o prueba en Chrome/Edge (${e?.message || e}).`);
+  }
 
-  await supabase.from("push_subscriptions").upsert(
+  const { error } = await supabase.from("push_subscriptions").upsert(
     { user_id: userId, endpoint: subscription.endpoint, subscription: subscription.toJSON() },
     { onConflict: "endpoint" }
   );
+  if (error) {
+    await subscription.unsubscribe().catch(() => {});
+    throw new Error(`No se pudo guardar la suscripción en la base de datos (${error.message}).`);
+  }
   return true;
 }
