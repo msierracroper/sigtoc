@@ -20,6 +20,12 @@ function friendlyError(err) {
 // y el registro público queda apagado. Solo se muestra "Crear cuenta" con VITE_ALLOW_SIGNUP=true.
 const ALLOW_SIGNUP = import.meta.env.VITE_ALLOW_SIGNUP === "true";
 
+// Marca del cliente en el inicio de sesión (opcional, por instalación):
+//   VITE_CLIENT_LOGO=/brand/cliente-logo.webp   VITE_CLIENT_NAME=C&C Sonido
+// Sin estas variables (p. ej. la demo) se ve solo la marca SIGTOC.
+const CLIENT_LOGO = import.meta.env.VITE_CLIENT_LOGO || "";
+const CLIENT_NAME = import.meta.env.VITE_CLIENT_NAME || "";
+
 /* ============ LOGIN / SIGNUP (Supabase Auth) ============ */
 export default function LoginScreen({ onAuthed }) {
   const [mode, setMode] = useState("login");
@@ -54,13 +60,23 @@ export default function LoginScreen({ onAuthed }) {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-[380px]">
-        <div className="flex items-center gap-2.5 mb-6">
-          <span className="w-9 h-9 rounded-[10px] bg-topbar text-white grid place-items-center text-[16px] font-extrabold">S</span>
-          <div>
-            <p className="text-[16px] font-bold tracking-tight leading-tight">SIGTOC</p>
-            <p className="text-[12.5px] text-ink2 leading-tight">Trazabilidad y auditoría de pedidos</p>
+        {CLIENT_LOGO ? (
+          <div className="flex flex-col items-center text-center mb-6">
+            <img src={CLIENT_LOGO} alt={CLIENT_NAME || "Logo de la empresa"} width="640" height="416"
+              className="w-[220px] sm:w-[248px] h-auto drop-shadow-[0_6px_14px_rgba(0,0,0,.18)]" />
+            <p className="mt-4 text-[13px] text-ink2 leading-tight">
+              <b className="font-bold text-ink tracking-tight">SIGTOC</b> · Trazabilidad y auditoría de pedidos
+            </p>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2.5 mb-6">
+            <span className="w-9 h-9 rounded-[10px] bg-topbar text-white grid place-items-center text-[16px] font-extrabold">S</span>
+            <div>
+              <p className="text-[16px] font-bold tracking-tight leading-tight">SIGTOC</p>
+              <p className="text-[12.5px] text-ink2 leading-tight">Trazabilidad y auditoría de pedidos</p>
+            </div>
+          </div>
+        )}
         <form onSubmit={submit} className="card p-6 space-y-4" noValidate>
           <h1 className="text-[18px] font-bold tracking-tight">{mode === "login" ? "Inicia sesión" : "Crea tu cuenta"}</h1>
           <div>

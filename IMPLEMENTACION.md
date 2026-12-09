@@ -95,6 +95,8 @@ Cloudflare ahora conecta los repositorios como **Worker** (despliega con `wrangl
 | `VITE_SUPABASE_ANON_KEY` | clave `anon public` del paso 2 |
 | `VITE_VAPID_PUBLIC_KEY` | clave pública VAPID del paso 4 |
 | `NODE_VERSION` | `20` |
+| `VITE_CLIENT_LOGO` | `/brand/cliente-logo.webp` (logo del cliente en el inicio de sesión; opcional) |
+| `VITE_CLIENT_NAME` | `C&C Sonido` (texto alternativo del logo; opcional) |
 
 No pongas `VITE_ALLOW_SIGNUP` (sin ella no aparece "Crear cuenta" en el login).
 
