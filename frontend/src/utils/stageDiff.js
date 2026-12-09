@@ -1,5 +1,7 @@
 import { itemsFromData, itemLabel } from "./items";
 import { deliveryLabel } from "../constants/delivery";
+import { fmtCOP } from "./format";
+import { destinationText } from "../components/orders/stages/DestinationFields";
 
 // Describe qué cambió al editar una etapa ya finalizada, campo por campo, para la auditoría.
 // Devuelve una lista de frases legibles; vacía si no cambió nada.
@@ -43,6 +45,9 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     field(out, "Número de guía", before.guiaNumero, after.guiaNumero);
     file(out, "Archivo de guía", before.guiaFilePath, after.guiaFilePath);
     field(out, "Observación", before.observacion, after.observacion);
+    field(out, "Destino", destinationText(before.destino), destinationText(after.destino));
+    const money = (v) => (v === null || v === undefined || v === "" ? "" : fmtCOP(v));
+    field(out, "Flete", money(before.flete), money(after.flete));
   }
   return out;
 }

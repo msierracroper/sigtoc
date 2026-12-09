@@ -36,6 +36,12 @@ export function fmtElapsed(elapsedMin) {
   return elapsedMin < 60 ? String(Math.floor(elapsedMin)) : fmtMinutes(elapsedMin);
 }
 
+// Pesos colombianos sin decimales: 18000 → "$ 18.000"
+export function fmtCOP(n) {
+  if (n === null || n === undefined || n === "" || Number.isNaN(Number(n))) return "—";
+  return `$ ${Number(n).toLocaleString("es-CO", { maximumFractionDigits: 0 })}`;
+}
+
 // Nombres de los usuarios por correo (se cargan al iniciar sesión con setUserNames).
 let userNames = {};
 export function setUserNames(map) { userNames = map || {}; }

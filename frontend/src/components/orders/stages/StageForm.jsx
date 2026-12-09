@@ -13,6 +13,7 @@ import CatalogSelect from "../CatalogSelect";
 import { DELIVERY_MODES } from "../../../constants/delivery";
 import { CLAIM_STAGES, isMine } from "../../../utils/claim";
 import Banner from "../../ui/Banner";
+import DestinationFields, { FreightField, isDestinationComplete } from "./DestinationFields";
 import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "../../../utils/payment";
 
 // Selector de modo de entrega (radio accesible con apariencia de tarjeta)
@@ -141,6 +142,8 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [guiaNumero, setGuiaNumero] = useState(d.guiaNumero ?? "");
   const [guiaFilePath, setGuiaFilePath] = useState(d.guiaFilePath ?? null);
   const [observacion, setObservacion] = useState(d.observacion ?? "");
+  const [destino, setDestino] = useState(d.destino ?? null);
+  const [flete, setFlete] = useState(d.flete ?? "");
   const [busy, setBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState("idle"); // idle | saving | saved | error
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
@@ -149,7 +152,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
-    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion };
+    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete };
   const draftKey = JSON.stringify(draft);
   const lastSaved = useRef(draftKey); // en el primer render el formulario es igual a lo guardado
   const pending = useRef(null);
@@ -265,6 +268,8 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const isGuide = modoEntrega === "guia";
   const missingCarrier = isGuide && !transportadora;
   const missingGuide = isGuide && !guiaNumero.trim() && !guiaFilePath;
+  const missingDestination = isGuide && !isDestinationComplete(destino);
+  const missingFreight = isGuide && String(flete ?? "") === "";
   const pickup = order?.stages?.[4]?.pickup;
   return (
     <div className="space-y-4">
@@ -280,11 +285,17 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           </div>
           <GuideUploader orderId={orderId} label="Foto o PDF de la guía" uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
           <p className="text-[12.5px] text-ink2">Basta con el número o con el archivo; puedes registrar ambos.</p>
+          <DestinationFields value={destino} onChange={setDestino} />
+          <FreightField value={flete} onChange={setFlete} />
         </div>
       )}
       {modoEntrega === "domicilio" && <ObservationField value={observacion} onChange={setObservacion} />}
-      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, escribe el número o sube la foto/PDF para cerrar el pedido." : "Escribe el número de guía o sube la foto/PDF para cerrar el pedido.") : null}>
-        {finishBtn(missingCarrier || missingGuide, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
+      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, escribe el número o sube la foto/PDF para cerrar el pedido." : "Escribe el número de guía o sube la foto/PDF para cerrar el pedido.")
+        : missingDestination ? (destino?.mpioCod === "otro" ? "Escribe el nombre del lugar de destino para cerrar el pedido." : "Selecciona el departamento y la ciudad de destino para cerrar el pedido.")
+        : missingFreight ? "Escribe el valor del flete para cerrar el pedido." : null}>
+        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
+          destino: isGuide ? { ...destino, ciudad: destino.ciudad.trim(), otraCiudad: destino.mpioCod === "otro" } : null,
+          flete: isGuide ? Number(flete) : null,
           observacion: modoEntrega === "domicilio" ? observacion.trim() || null : null,
           ...(isGuide && pickup?.at ? { recogidoSinGuia: { at: pickup.at, by: pickup.by, transportadora: pickup.transportadora } } : {}) }))}
       </ActionBar>

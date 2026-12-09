@@ -4,6 +4,7 @@ import PdfUploader from "../../documents/PdfUploader";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import { DeliveryModePicker, OriginSelect, CarrierSelect, ObservationField } from "./StageForm";
+import DestinationFields, { FreightField } from "./DestinationFields";
 import { emptyItem, itemsFromData, stageDataFromItems } from "../../../utils/items";
 
 export default function StageEditForm({ orderId, stageId, data, onSave, onCancel, busy, origins, carriers }) {
@@ -17,6 +18,8 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
   const [guiaNumero, setGuiaNumero] = useState(data?.guiaNumero || "");
   const [guiaFilePath, setGuiaFilePath] = useState(data?.guiaFilePath || null);
   const [observacion, setObservacion] = useState(data?.observacion || "");
+  const [destino, setDestino] = useState(data?.destino || null);
+  const [flete, setFlete] = useState(data?.flete ?? "");
 
   function save() {
     if (stageId === 1) onSave({ ...data, pdfPath, rutPath, origen: origen || null });
@@ -27,7 +30,9 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
     else {
       const guia = modo === "guia";
       onSave({ ...data, modo, transportadora: guia ? transportadora || null : null, guiaNumero: guia ? guiaNumero.trim() || null : null,
-        guiaFilePath: guia ? guiaFilePath : null, observacion: modo === "domicilio" ? observacion.trim() || null : null });
+        guiaFilePath: guia ? guiaFilePath : null, observacion: modo === "domicilio" ? observacion.trim() || null : null,
+        destino: guia && destino?.dptoCod ? { ...destino, ciudad: (destino.ciudad || "").trim(), otraCiudad: destino.mpioCod === "otro" } : null,
+        flete: guia && String(flete ?? "") !== "" ? Number(flete) : null });
     }
   }
 
@@ -59,6 +64,8 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
                 <input id="guia-edit" value={guiaNumero} onChange={(e) => setGuiaNumero(e.target.value)} className="field" />
               </div>
               <GuideUploader orderId={orderId} label="Foto o PDF de la guía" uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
+              <DestinationFields idPrefix="destino-edit" value={destino} onChange={setDestino} />
+              <FreightField id="flete-edit" value={flete} onChange={setFlete} />
             </>
           )}
           {modo === "domicilio" && <ObservationField id="observacion-edit" value={observacion} onChange={setObservacion} />}
