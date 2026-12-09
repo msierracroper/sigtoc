@@ -31,14 +31,14 @@ Con ese correo se crean Supabase y Cloudflare, así **ellos son dueños** de los
    Si la app muestra *permission denied for table …*, corre también `backend/supabase/instalacion/03-permisos.sql` (los proyectos nuevos de Supabase no dan permisos automáticos a las tablas; el `01` ya lo incluye al final).
 2. **Crear las cuentas.** Lo más simple: crea la primera cuenta (la tuya o la del jefe) con el script o a mano y hazla admin (ver abajo); desde ahí, los admins crean, editan, restablecen contraseñas, desactivan y eliminan usuarios en **Administración → Usuarios** (requiere la función `admin-users` del paso 4). Para cargar las 13 de una vez, usa el script (desde tu PC, en la carpeta del proyecto):
    - En `backend/backup/` crea `backup.env` desde `backup.env.example` con la URL y la clave `service_role` del cliente (`BACKUP_DIR` puede ser cualquier carpeta).
-   - Llena un CSV como `backend/backup/usuarios.ejemplo.csv` (`nombre;correo;rol`, se puede guardar desde Excel como *CSV delimitado*). Rol: `admin` u `operador`.
+   - Llena un CSV como `backend/backup/usuarios.ejemplo.csv` (`nombre;correo;rol`, se puede guardar desde Excel como *CSV delimitado*). Rol: `admin`, `operador` o `facturador`.
    ```bash
    node backend/backup/crear-usuarios.mjs usuarios.csv              # valida el archivo, no crea nada
    node backend/backup/crear-usuarios.mjs usuarios.csv --confirmar  # crea las cuentas
    ```
    Deja `usuarios-creados-<fecha>.csv` con la **contraseña temporal** de cada persona. Entrégalas, pide que cada uno la cambie al entrar (menú de la cuenta → **Cambiar contraseña**) y **borra ese archivo**.
 
-   **Roles:** el **administrador** hace todo (reportes, configuración de SLA, orígenes, transportadoras, usuarios y actividad). El **operador** hace todo el flujo de pedidos, incluido finalizar por anomalía con su motivo, pero no ve reportes ni configuración. Después, los administradores cambian roles desde **Administración → Usuarios**, y todo cambio de configuración y de rol queda en **Administración → Actividad** junto con lo que cada usuario hace en los pedidos.
+   **Roles:** el **administrador** hace todo (reportes, configuración de SLA, orígenes, transportadoras, usuarios y actividad). El **operador** hace todo el flujo de pedidos, incluido finalizar por anomalía con su motivo, pero no ve reportes ni configuración. El **facturador** ve todo en modo lectura y solo registra Facturación (tomar el pedido, factura, confirmar pagos, stand by o anomalía en esa etapa); la base de datos bloquea cualquier otro cambio. Después, los administradores cambian roles desde **Administración → Usuarios**, y todo cambio de configuración y de rol queda en **Administración → Actividad** junto con lo que cada usuario hace en los pedidos.
 
    Alternativa manual: **Authentication → Users → Add user** (con *Auto Confirm User*); la cuenta entra como operador y un admin le cambia el rol. Si aún no hay ningún admin: `update public.user_roles set role = 'admin' where email = 'jefe@empresa.com';` en SQL Editor.
 

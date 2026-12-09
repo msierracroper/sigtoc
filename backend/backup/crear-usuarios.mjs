@@ -4,7 +4,7 @@
 // Uso:   node crear-usuarios.mjs usuarios.csv              → simulación: valida el archivo, no crea nada
 //        node crear-usuarios.mjs usuarios.csv --confirmar  → crea las cuentas
 // CSV (separado por coma o punto y coma, con encabezado):  nombre;correo;rol
-//   rol: admin u operador (vacío = operador). Ver usuarios.ejemplo.csv.
+//   rol: admin, operador o facturador (vacío = operador). Ver usuarios.ejemplo.csv.
 // Resultado: usuarios-creados-<fecha>.csv junto al CSV de entrada, con las contraseñas temporales.
 // Ese archivo contiene contraseñas: entrégalas y bórralo.
 // Usa la misma configuración que el respaldo (backup.env: SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY).
@@ -36,7 +36,7 @@ if (!csvPath || !fs.existsSync(csvPath)) { console.error("Uso: node crear-usuari
 
 // ---------- leer el CSV ----------
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ROLE_ALIASES = { "": "operador", operador: "operador", operadora: "operador", admin: "admin", administrador: "admin", administradora: "admin" };
+const ROLE_ALIASES = { "": "operador", operador: "operador", operadora: "operador", admin: "admin", administrador: "admin", administradora: "admin", facturador: "facturador", facturadora: "facturador", facturacion: "facturador", "facturación": "facturador" };
 
 function parseCsv(text) {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
@@ -73,10 +73,10 @@ async function main() {
     r.rol = ROLE_ALIASES[r.rolTexto];
     if (!EMAIL_RE.test(r.correo)) problems.push(`Fila ${r.fila}: correo inválido "${r.correo}".`);
     else if (seen.has(r.correo)) problems.push(`Fila ${r.fila}: ${r.correo} está repetido.`);
-    if (!r.rol) problems.push(`Fila ${r.fila}: rol "${r.rolTexto}" no válido (usa admin u operador).`);
+    if (!r.rol) problems.push(`Fila ${r.fila}: rol "${r.rolTexto}" no válido (usa admin, operador o facturador).`);
     seen.add(r.correo);
   }
-  console.log(`${rows.length} usuarios en el archivo: ${rows.filter((r) => r.rol === "admin").length} admin, ${rows.filter((r) => r.rol === "operador").length} operador.`);
+  console.log(`${rows.length} usuarios en el archivo: ${rows.filter((r) => r.rol === "admin").length} admin, ${rows.filter((r) => r.rol === "operador").length} operador, ${rows.filter((r) => r.rol === "facturador").length} facturador.`);
   if (problems.length) { console.error("Corrige el archivo antes de continuar:\n  " + problems.join("\n  ")); process.exit(1); }
   if (!rows.some((r) => r.rol === "admin")) console.log("Aviso: nadie queda como admin en este archivo.");
   if (!CONFIRM) { console.log("Archivo válido. Nada se creó. Para crear las cuentas agrega --confirmar."); return; }
@@ -95,10 +95,8 @@ async function main() {
     }
     // La base crea el rol como operador al registrar la cuenta; aquí se asigna el del archivo
     let estado = "Creado";
-    if (r.rol === "admin") {
-      const upd = await api(`${URL_BASE}/rest/v1/user_roles?user_id=eq.${created.body.id}`, { method: "PATCH", body: JSON.stringify({ role: "admin" }) });
-      if (!upd.ok) estado = "Creado, pero no se pudo poner como admin (¿se corrió el script de roles?)";
-    }
+    const upd = await api(`${URL_BASE}/rest/v1/user_roles?user_id=eq.${created.body.id}`, { method: "PATCH", body: JSON.stringify({ role: r.rol, nombre: r.nombre || null }) });
+    if (!upd.ok) estado = `Creado, pero no se pudo asignar el rol ${r.rol} ni el nombre (¿se corrieron los scripts de roles?)`;
     results.push({ ...r, password, estado });
     console.log(`${r.correo}: ${estado}`);
   }

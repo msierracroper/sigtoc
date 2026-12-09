@@ -12,10 +12,11 @@ import StageForm from "./stages/StageForm";
 import StageHistoryModal from "./stages/StageHistoryModal";
 import PaymentPanel from "./PaymentPanel";
 import OrderDataSummary from "./OrderDataSummary";
+import { permsFor, BILLING_ONLY_MESSAGE } from "../../utils/permissions";
 
 // Stand by: el pedido está quieto en su etapa y el SLA congelado hasta que alguien lo reanude.
 // La preventa es un stand by automático al finalizar Ingreso.
-function StandByCard({ order, sla, onResume }) {
+function StandByCard({ order, sla, onResume, canResume = true }) {
   const [busy, setBusy] = useState(false);
   const p = sla.pause;
   const preorder = p.kind === "preventa";
@@ -33,13 +34,13 @@ function StandByCard({ order, sla, onResume }) {
       <div className="mt-5 pt-5 border-t border-line2">
         <OrderDataSummary order={order} />
       </div>
-      <div className="mt-5 sticky bottom-0 -mx-5 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-surface border-t border-line2 sm:static sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
+      {canResume && <div className="mt-5 sticky bottom-0 -mx-5 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-surface border-t border-line2 sm:static sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
         <Button variant="primary" size="lg" icon={preorder ? PackageCheck : PlayCircle} busy={busy} className="w-full sm:w-auto"
           onClick={async () => { setBusy(true); await onResume(); setBusy(false); }}>
           {preorder ? "Llegó la mercancía · reanudar" : "Reanudar pedido"}
         </Button>
         <p className="text-[12.5px] text-ink2 mt-2">El SLA continúa desde donde quedó; el tiempo en stand by no cuenta.</p>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -78,7 +79,7 @@ function Stepper({ order, sla, onView }) {
   );
 }
 
-export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin }) {
+export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
   const [viewingStage, setViewingStage] = useState(null);
   const sla = slaStatus(order, slaSettings, now);
   const stage = STAGES[order.current_stage - 1];
@@ -122,8 +123,8 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
             </div>
           ) : paused ? (
             <>
-              <StandByCard order={order} sla={sla} onResume={onResume} />
-              <div className="px-4 sm:px-5 pb-4"><IssueActions canPause={false} onCancel={onCancelOrder} /></div>
+              <StandByCard order={order} sla={sla} onResume={onResume} canResume={perms.canHandleIssues(order)} />
+              {perms.canHandleIssues(order) && <div className="px-4 sm:px-5 pb-4"><IssueActions canPause={false} onCancel={onCancelOrder} /></div>}
             </>
           ) : (
             <>
@@ -143,17 +144,24 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
                 )}
               </div>
               <div className="p-4 sm:p-5">
+                {!perms.canEditStage(order.current_stage) ? (
+                  <>
+                    <Banner tone="info">{BILLING_ONLY_MESSAGE}</Banner>
+                    <div className="mt-4"><OrderDataSummary order={order} /></div>
+                  </>
+                ) : <>
                 <StageForm key={`${order.id}-${order.current_stage}`} order={order} orderId={order.id} stageId={order.current_stage}
                   origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onClaim={onClaim} currentUser={currentUser} isAdmin={isAdmin} onSetPaid={onSetPaid} onSetProof={onSetProof} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
                   onFinalize={(data) => onFinalizeStage(order.current_stage, data)} />
-                <IssueActions onPause={onPause} onCancel={onCancelOrder} />
+                {perms.canHandleIssues(order) && <IssueActions onPause={onPause} onCancel={onCancelOrder} />}
+                </>}
               </div>
             </>
           )}
         </section>
 
         <aside className="lg:col-span-5 space-y-4">
-          {!paymentInForm && <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} readOnly={order.status === "cancelado"} />}
+          {!paymentInForm && <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} readOnly={order.status === "cancelado"} confirmOnly={!perms.canManagePayment} />}
           <div className="card">
             <h3 className="flex items-center gap-2 px-4 pt-4 pb-2 font-semibold"><ClipboardList size={16} className="text-ink2" /> Registro de auditoría</h3>
             <ol className="px-4 pb-3 max-h-64 overflow-y-auto">
@@ -181,7 +189,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
 
       {viewingStage && (
         <StageHistoryModal orderId={order.id} stage={viewingStage} stageData={order.stages[viewingStage.id]}
-          origins={origins} carriers={carriers} onClose={() => setViewingStage(null)} onSaveEdit={(newData) => onEditStage(viewingStage.id, newData)} />
+          origins={origins} carriers={carriers} canEdit={perms.canEditStage(viewingStage.id)} onClose={() => setViewingStage(null)} onSaveEdit={(newData) => onEditStage(viewingStage.id, newData)} />
       )}
     </div>
   );

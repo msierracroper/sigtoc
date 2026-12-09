@@ -151,9 +151,11 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
     <div className="max-w-[1200px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
       <div className="flex items-center gap-3">
         <h1 className="text-[20px] font-bold tracking-tight">Pedidos</h1>
-        <Button variant="primary" icon={Plus} onClick={onNew} className="ml-auto">
-          <span className="sm:hidden">Crear</span><span className="hidden sm:inline">Crear pedido</span>
-        </Button>
+        {onNew && (
+          <Button variant="primary" icon={Plus} onClick={onNew} className="ml-auto">
+            <span className="sm:hidden">Crear</span><span className="hidden sm:inline">Crear pedido</span>
+          </Button>
+        )}
       </div>
 
       {atRisk.length > 0 && (
@@ -287,8 +289,8 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
           <div className="text-center py-14 px-6">
             <Package size={30} className="mx-auto mb-3 text-ink3" />
             <p className="text-[15px] font-semibold">Aún no hay pedidos</p>
-            <p className="text-ink2 mt-1 mb-4">Crea el primero: el SLA empieza a contar desde el ingreso.</p>
-            <Button variant="primary" icon={Plus} onClick={onNew}>Crear pedido</Button>
+            <p className="text-ink2 mt-1 mb-4">{onNew ? "Crea el primero: el SLA empieza a contar desde el ingreso." : "Aparecerán aquí cuando los creen en Ingreso."}</p>
+            {onNew && <Button variant="primary" icon={Plus} onClick={onNew}>Crear pedido</Button>}
           </div>
         ) : rows.length === 0 ? (
           <div className="text-center py-12 px-6">

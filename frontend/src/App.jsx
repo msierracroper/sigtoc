@@ -10,6 +10,7 @@ import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "./util
 import { fetchMyRole, fetchUserNames } from "./services/roles";
 import { setUserNames, shortUser } from "./utils/format";
 import { stageClaim, isMine, CLAIM_STAGES } from "./utils/claim";
+import { permsFor } from "./utils/permissions";
 import { fetchCustomers, ensureCustomer } from "./services/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
 import LoginScreen from "./components/auth/LoginScreen";
@@ -56,6 +57,7 @@ export default function App() {
   const [page, setPage] = useState("orders"); // "orders" | "reports" | "users" | "activity"
   const [role, setRole] = useState(null); // "admin" | "operador"; null mientras carga (se trata como operador)
   const isAdmin = role === "admin";
+  const perms = permsFor(role);
   const [ordersTab, setOrdersTab] = useState("todos");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(null);
@@ -352,17 +354,17 @@ export default function App() {
         ) : page === "activity" && isAdmin ? (
           <ActivityPage orders={orders} onOpenOrder={openOrder} />
         ) : selected ? (
-          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
+          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onSetPaid={handleSetPaid} onSetProof={handleSetProof} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}
-            search={search} onSearch={setSearch} onOpen={openOrder} onNew={() => setShowNewOrder(true)} />
+            search={search} onSearch={setSearch} onOpen={openOrder} onNew={perms.canCreateOrders ? () => setShowNewOrder(true) : null} />
         )}
       </AppShell>
 
-      {showNewOrder && <NewOrderModal customers={customers} onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
+      {showNewOrder && perms.canCreateOrders && <NewOrderModal customers={customers} onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
       {catalogModal && isAdmin && (
         <CatalogModal kind={catalogModal} items={({ origins, carriers, payments: paymentMethods })[catalogModal] || []} onClose={() => setCatalogModal(null)}
           onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)} />

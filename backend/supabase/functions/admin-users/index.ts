@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) =>
 const fail = (message: string, status = 400) => json({ error: message }, status);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ROLES = ["admin", "operador"];
+const ROLES = ["admin", "operador", "facturador"];
 
 // Contraseña temporal legible (sin 0/O, 1/l/I): ej. Kp7m-Qx3a-Zr9w
 const MIN_PASSWORD = 8;

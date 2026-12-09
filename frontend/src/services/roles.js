@@ -1,8 +1,9 @@
 import { supabase } from "../lib/supabaseClient";
 
-// Roles: "admin" (todo, incluida la configuración) u "operador" (flujo de pedidos).
+// Roles: "admin" (todo, incluida la configuración), "operador" (flujo de pedidos) y
+// "facturador" (ve todo en lectura y solo registra Facturación).
 // Las reglas reales están en la base (RLS); aquí solo se decide qué mostrar.
-export const ROLES = { admin: "Administrador", operador: "Operador" };
+export const ROLES = { admin: "Administrador", operador: "Operador", facturador: "Facturador" };
 
 // Rol del usuario con sesión. Si la tabla de roles aún no existe (script sin correr en la demo),
 // se asume admin para no cambiar el comportamiento anterior; la base sigue mandando.

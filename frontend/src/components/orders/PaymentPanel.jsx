@@ -42,7 +42,7 @@ function AuthCodeField({ orderId, value, onSave, readOnly }) {
 // cada cambio queda en la auditoría. Las reglas dependen de la forma de pago (Administración → Formas de pago):
 // - requiere confirmación (ej. Transferencia): queda "sin confirmar" y no deja facturar hasta que alguien la confirme.
 // - pide código de autorización (ej. tarjetas): muestra el campo del código.
-export default function PaymentPanel({ order, paymentMethods, onSetPaymentMethod, onSetAuthCode, onSetPaid, onSetProof, readOnly, embedded }) {
+export default function PaymentPanel({ order, paymentMethods, onSetPaymentMethod, onSetAuthCode, onSetPaid, onSetProof, readOnly, embedded, confirmOnly }) {
   const payment = order.payment || {};
   const [busy, setBusy] = useState(false);
   const [savingMethod, setSavingMethod] = useState(false);
@@ -86,13 +86,13 @@ export default function PaymentPanel({ order, paymentMethods, onSetPaymentMethod
 
       {onSetPaymentMethod && !(readOnly && !payment.method) && (
         <CatalogSelect id={`forma-pago-${order.id}`} label="Forma de pago" placeholder="Sin definir" required={false}
-          value={payment.method || ""} onChange={changeMethod} items={paymentMethods} disabled={savingMethod || readOnly}
+          value={payment.method || ""} onChange={changeMethod} items={paymentMethods} disabled={savingMethod || readOnly || confirmOnly}
           missing="No se pudieron cargar las formas de pago."
           empty="Aún no hay formas de pago configuradas. Un administrador puede agregarlas en Administración → Formas de pago." />
       )}
 
       {payment.method && payment.requiresAuthCode && onSetAuthCode && (
-        <AuthCodeField orderId={order.id} value={payment.authCode} onSave={onSetAuthCode} readOnly={readOnly} />
+        <AuthCodeField orderId={order.id} value={payment.authCode} onSave={onSetAuthCode} readOnly={readOnly || confirmOnly} />
       )}
 
       {needsConfirmation ? (
@@ -117,10 +117,10 @@ export default function PaymentPanel({ order, paymentMethods, onSetPaymentMethod
         </>
       )}
 
-      {readOnly && !payment.proofPath ? null : (
+      {(readOnly || confirmOnly) && !payment.proofPath ? null : (
         <FileSlot label="Comprobante de pago" hint="Foto o PDF (opcional)" accept="application/pdf,image/*"
-          uploadedPath={payment.proofPath} busy={uploading} error={error} onFile={readOnly ? undefined : handleFile}
-          onRemove={readOnly ? undefined : () => onSetProof(null)} />
+          uploadedPath={payment.proofPath} busy={uploading} error={error} onFile={readOnly || confirmOnly ? undefined : handleFile}
+          onRemove={readOnly || confirmOnly ? undefined : () => onSetProof(null)} />
       )}
       {!embedded && <p className="text-[12.5px] text-ink2">Opcional: puede confirmarse en cualquier etapa.</p>}
     </div>

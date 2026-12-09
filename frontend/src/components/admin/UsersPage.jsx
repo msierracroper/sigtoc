@@ -218,6 +218,7 @@ export default function UsersPage({ myId, notify }) {
       <div className="card p-4 text-[13.5px] text-ink2 space-y-1">
         <p><b className="font-semibold text-ink">Administrador:</b> todo, incluidos los reportes, la configuración (SLA, orígenes de venta, transportadoras), los usuarios y la actividad.</p>
         <p><b className="font-semibold text-ink">Operador:</b> todo el flujo de pedidos (crear, avanzar etapas, pagos, stand by, guías, correcciones, finalizar por anomalía con su motivo). No ve reportes ni configuración.</p>
+        <p><b className="font-semibold text-ink">Facturador:</b> ve todos los pedidos en modo lectura y solo registra Facturación: toma el pedido, escribe y corrige la factura, confirma pagos y, con el pedido en Facturación, lo pone en stand by o lo finaliza por anomalía. No crea pedidos ni ve reportes o configuración.</p>
       </div>
 
       {loadError && <p className="text-[13px] text-crit" role="alert">{loadError}</p>}

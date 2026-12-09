@@ -6,7 +6,7 @@ import Button from "../../ui/Button";
 import StageDataView from "./StageDataView";
 import StageEditForm from "./StageEditForm";
 
-export default function StageHistoryModal({ orderId, stage, stageData, onClose, onSaveEdit, origins, carriers }) {
+export default function StageHistoryModal({ orderId, stage, stageData, onClose, onSaveEdit, origins, carriers, canEdit = true }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const history = stageData.editHistory || [];
@@ -26,10 +26,10 @@ export default function StageHistoryModal({ orderId, stage, stageData, onClose, 
               <p className="text-[12px] font-semibold text-ink2 mb-1.5">Datos actuales · v{version}</p>
               <StageDataView stageId={stage.id} data={stageData.data} />
             </div>
-            <div>
+            {canEdit ? <div>
               <Button icon={Pencil} onClick={() => setEditing(true)}>Editar esta etapa</Button>
               <p className="text-[12.5px] text-ink2 mt-1.5">Se guarda como v{version + 1}; la versión actual queda en el historial y la auditoría registra quién cambió qué.</p>
-            </div>
+            </div> : <p className="text-[12.5px] text-ink2">Solo lectura: tu rol solo permite editar la etapa de Facturación.</p>}
           </>
         )}
 
