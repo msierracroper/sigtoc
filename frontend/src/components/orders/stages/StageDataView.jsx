@@ -60,6 +60,7 @@ export default function StageDataView({ stageId, data }) {
           <DocLink label="Archivo de guía" path={data.guiaFilePath} />
           {data.destino && <p><span className="text-ink2">Destino: </span>{destinationText(data.destino)}{data.destino.otraCiudad && <span className="text-ink2"> (no está en la lista del DANE)</span>}</p>}
           {data.flete !== undefined && data.flete !== null && <p className="num"><span className="text-ink2">Flete: </span>{fmtCOP(data.flete)}</p>}
+          {data.contraentrega !== undefined && <p><span className="text-ink2">Pago contra entrega: </span>{data.contraentrega ? "Sí" : "No"}</p>}
         </>
       )}
     </div>

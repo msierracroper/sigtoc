@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { uploadGuideFile, TOO_LARGE_MESSAGE } from "../../services/storage";
 import FileSlot from "./FileSlot";
 
-export default function GuideUploader({ orderId, label, onUploaded, uploadedPath }) {
+export default function GuideUploader({ orderId, label, required, onUploaded, uploadedPath }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -17,6 +17,6 @@ export default function GuideUploader({ orderId, label, onUploaded, uploadedPath
     onUploaded(path);
   }
 
-  return <FileSlot label={label} uploadedPath={uploadedPath} busy={busy} error={error}
+  return <FileSlot label={label} required={required} uploadedPath={uploadedPath} busy={busy} error={error}
     accept="application/pdf,image/*" hint="Foto o PDF" onFile={handleFile} onRemove={() => onUploaded(null)} />;
 }

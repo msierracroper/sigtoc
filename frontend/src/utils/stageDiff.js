@@ -48,6 +48,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     field(out, "Destino", destinationText(before.destino), destinationText(after.destino));
     const money = (v) => (v === null || v === undefined || v === "" ? "" : fmtCOP(v));
     field(out, "Flete", money(before.flete), money(after.flete));
+    if (!!before.contraentrega !== !!after.contraentrega) out.push(`Pago contra entrega: ${after.contraentrega ? "marcado" : "desmarcado"}`);
   }
   return out;
 }

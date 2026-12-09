@@ -144,6 +144,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [observacion, setObservacion] = useState(d.observacion ?? "");
   const [destino, setDestino] = useState(d.destino ?? null);
   const [flete, setFlete] = useState(d.flete ?? "");
+  const [contraentrega, setContraentrega] = useState(!!d.contraentrega);
   const [busy, setBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState("idle"); // idle | saving | saved | error
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
@@ -152,7 +153,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
-    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete };
+    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete, contraentrega };
   const draftKey = JSON.stringify(draft);
   const lastSaved = useRef(draftKey); // en el primer render el formulario es igual a lo guardado
   const pending = useRef(null);
@@ -267,7 +268,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   }
   const isGuide = modoEntrega === "guia";
   const missingCarrier = isGuide && !transportadora;
-  const missingGuide = isGuide && !guiaNumero.trim() && !guiaFilePath;
+  const missingGuide = isGuide && !guiaFilePath; // la foto o PDF de la guía es obligatoria; el número es opcional
   const missingDestination = isGuide && !isDestinationComplete(destino);
   const missingFreight = isGuide && String(flete ?? "") === "";
   const pickup = order?.stages?.[4]?.pickup;
@@ -280,22 +281,24 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           <CarrierSelect value={transportadora} onChange={setTransportadora} carriers={carriers} />
           {onSetPickup && <PickupToggle pickup={pickup} transportadora={transportadora} onSetPickup={onSetPickup} />}
           <div>
-            <label className="label" htmlFor="guia">Número de guía</label>
+            <label className="label" htmlFor="guia">Número de guía <span className="text-ink3 font-normal">(opcional)</span></label>
             <input id="guia" value={guiaNumero} onChange={(e) => setGuiaNumero(e.target.value)} placeholder="Ej: 700012345678" className="field" />
           </div>
-          <GuideUploader orderId={orderId} label="Foto o PDF de la guía" uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
-          <p className="text-[12.5px] text-ink2">Basta con el número o con el archivo; puedes registrar ambos.</p>
+          <GuideUploader orderId={orderId} label="Foto o PDF de la guía" required uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
           <DestinationFields value={destino} onChange={setDestino} />
           <FreightField value={flete} onChange={setFlete} />
+          <SwitchRow label="Pago contra entrega" checked={contraentrega} onChange={setContraentrega} tone="info"
+            description={contraentrega ? "La transportadora cobra el pedido al cliente cuando lo entrega." : "Márcalo si el cliente paga al recibir el pedido."} />
         </div>
       )}
       {modoEntrega === "domicilio" && <ObservationField value={observacion} onChange={setObservacion} />}
-      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, escribe el número o sube la foto/PDF para cerrar el pedido." : "Escribe el número de guía o sube la foto/PDF para cerrar el pedido.")
+      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, sube la foto o PDF de la guía para cerrar el pedido." : "Sube la foto o PDF de la guía para cerrar el pedido.")
         : missingDestination ? (destino?.mpioCod === "otro" ? "Escribe el nombre del lugar de destino para cerrar el pedido." : "Selecciona el departamento y la ciudad de destino para cerrar el pedido.")
         : missingFreight ? "Escribe el valor del flete para cerrar el pedido." : null}>
         {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
           destino: isGuide ? { ...destino, ciudad: destino.ciudad.trim(), otraCiudad: destino.mpioCod === "otro" } : null,
           flete: isGuide ? Number(flete) : null,
+          contraentrega: isGuide ? contraentrega : false,
           observacion: modoEntrega === "domicilio" ? observacion.trim() || null : null,
           ...(isGuide && pickup?.at ? { recogidoSinGuia: { at: pickup.at, by: pickup.by, transportadora: pickup.transportadora } } : {}) }))}
       </ActionBar>
