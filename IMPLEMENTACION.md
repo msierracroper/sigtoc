@@ -129,6 +129,6 @@ En un PC de la oficina que tenga **Google Drive para escritorio**:
 - [ ] Crear un pedido, subir el PDF, pasar por las 4 etapas; subir una foto de guía desde el celular.
 - [ ] Configuración: ajustar SLA, orígenes de venta y transportadoras del cliente.
 - [ ] Activar "Alertas push" en un celular y dejar un pedido vencer su SLA: debe llegar la notificación.
-- [ ] Abrir `/tablero` en la TV.
+- [ ] Abrir `/tablero` en la TV y tocar la pantalla (o presionar una tecla) una vez: los navegadores no dejan sonar las alertas sonoras hasta ese primer toque. Los sonidos se configuran en cada equipo desde el ícono de parlante de la barra superior.
 - [ ] Revisar `backup.log` después de la primera corrida programada.
 - [ ] Borrar los pedidos de prueba (Table Editor → `orders`) antes de que el equipo empiece.

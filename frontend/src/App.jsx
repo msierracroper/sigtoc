@@ -22,7 +22,9 @@ import ReportsView from "./components/reports/ReportsView";
 import SlaSettingsModal from "./components/settings/SlaSettingsModal";
 import CatalogModal from "./components/settings/CatalogModal";
 import Toast from "./components/ui/Toast";
-import BoardView from "./components/board/BoardView";
+import BoardView, { boardStageFromUrl } from "./components/board/BoardView";
+import useOrderSounds from "./hooks/useOrderSounds";
+import { installAudioUnlock } from "./utils/sounds";
 import ActivityPage from "./components/admin/ActivityPage";
 import UsersPage from "./components/admin/UsersPage";
 import ChangePasswordModal from "./components/auth/ChangePasswordModal";
@@ -49,6 +51,8 @@ function LoadingShell() {
 }
 
 const SAVE_ERROR = "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.";
+
+installAudioUnlock(); // el primer clic/tecla/toque habilita el audio (regla de los navegadores)
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -147,6 +151,8 @@ export default function App() {
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };
   }, [session]);
+
+  useOrderSounds({ orders, slaSettings, now, me: session?.user?.email, stage: IS_BOARD ? boardStageFromUrl() : null, loaded: !!session && lastUpdate !== null });
 
   function openOrder(id) { setPage("orders"); setSelectedId(id); window.scrollTo(0, 0); }
   function navigate(p, view) {

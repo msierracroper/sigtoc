@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Layers, BarChart3, Clock3, Bell, BellOff, Search, Menu, X, LogOut, MonitorPlay, Tags, Truck, Wallet, Users, History, KeyRound } from "lucide-react";
 import AlertBell from "./AlertBell";
+import SoundMenu from "./SoundMenu";
 import { isPendingPayment } from "../../utils/payment";
 
 export const ORDER_VIEWS = [
@@ -95,6 +96,7 @@ export default function AppShell({
           <kbd className="text-[11px] text-[#9A9A9A] border border-[#555] rounded px-1.5 font-sans">Ctrl K</kbd>
         </label>
         <div className="ml-auto flex items-center gap-1.5">
+          <SoundMenu />
           <AlertBell orders={orders} slaSettings={slaSettings} now={now} onOpenOrder={onOpenOrder} />
           <div className="relative" ref={menuRef}>
             <button onClick={() => setMenu((v) => !v)} aria-label="Cuenta" aria-expanded={menu}

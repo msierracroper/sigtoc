@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Maximize, LayoutList } from "lucide-react";
+import { Maximize, LayoutList, Volume2, VolumeX } from "lucide-react";
+import { updateSoundSettings, useAudioLocked, useSoundSettings, playSound } from "../../utils/sounds";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk } from "../../utils/sla";
 import { fmtMinutes } from "../../utils/format";
@@ -104,6 +105,13 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
   const clock = useClock(now);
   const updated = lastUpdate ? new Date(lastUpdate).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
 
+  const sound = useSoundSettings();
+  const audioLocked = useAudioLocked();
+  function toggleSound() {
+    updateSoundSettings({ enabled: !sound.enabled });
+    if (!sound.enabled) setTimeout(() => playSound("nuevo", { force: true }), 50);
+  }
+
   function fullscreen() { (rootRef.current || document.documentElement).requestFullscreen?.().catch(() => {}); }
 
   // con una sola etapa, la columna "Etapa" sobra
@@ -187,8 +195,18 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
         <span className="ml-auto tracking-normal font-normal">TIEMPO = restante en la etapa · “+” = excedido</span>
       </footer>
 
+      {sound.enabled && audioLocked && (
+        <div className="fixed bottom-[8vh] left-1/2 -translate-x-1/2 px-[1.6vw] py-[1.2vh] rounded-[1vh] flex items-center gap-[0.8vw] text-[2vh] font-semibold pointer-events-none"
+          style={{ background: PAL.amber, color: "#17191C" }}>
+          <Volume2 size={20} /> Toca la pantalla o presiona una tecla para activar el sonido
+        </div>
+      )}
+
       {/* Controles: solo aparecen al mover el mouse o tocar la pantalla */}
       <div className={`fixed top-[2vh] right-[2vw] flex gap-2 transition-opacity duration-200 ${idle ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+        <button onClick={toggleSound} className="h-11 px-4 rounded-lg flex items-center gap-2 font-semibold text-[14px]" style={{ background: "#2C3034", color: PAL.paint }}>
+          {sound.enabled ? <Volume2 size={16} /> : <VolumeX size={16} />} {sound.enabled ? "Sonido activado" : "Sonido apagado"}
+        </button>
         <button onClick={fullscreen} className="h-11 px-4 rounded-lg flex items-center gap-2 font-semibold text-[14px]" style={{ background: PAL.paint, color: "#17191C" }}>
           <Maximize size={16} /> Pantalla completa
         </button>
