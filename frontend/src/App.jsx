@@ -5,7 +5,7 @@ import * as auth from "./services/auth";
 import * as ordersApi from "./services/orders";
 import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
 import { subscribeToChanges } from "./services/realtime";
-import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
+import { fetchCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem, catalogUsage } from "./services/catalogs";
 import { paymentPendingConfirmation, paymentSummary, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
 import { fetchMyRole, fetchUserNames } from "./services/roles";
 import { setUserNames, shortUser } from "./utils/format";
@@ -207,6 +207,18 @@ export default function App() {
     return true;
   }
 
+  async function handleDeleteCatalogItem(kind, item) {
+    const { error, inUse } = await deleteCatalogItem(kind, item.id);
+    if (error) {
+      notify(inUse ? `No se puede eliminar “${item.name}”: se usa en ${inUse} pedido${inUse > 1 ? "s" : ""}. Ocúltala en su lugar.`
+        : error.message === "sin permiso" ? "No se pudo eliminar: falta correr en Supabase el script 20261213120000_sigtoc_catalog_delete.sql." : SAVE_ERROR, "error");
+      return false;
+    }
+    await loadCatalog(kind);
+    notify(`“${item.name}” eliminado.`);
+    return true;
+  }
+
   async function handleUpdateCatalogItem(kind, id, changes) {
     const { error } = await updateCatalogItem(kind, id, changes);
     if (error) { notify(error.code === "23505" ? "Ya existe una opción con ese nombre." : SAVE_ERROR, "error"); return false; }
@@ -362,7 +374,8 @@ export default function App() {
       {showNewOrder && perms.canCreateOrders && <NewOrderModal customers={customers} onClose={() => setShowNewOrder(false)} onCreate={handleCreate} />}
       {catalogModal && isAdmin && (
         <CatalogModal kind={catalogModal} items={({ origins, carriers, payments: paymentMethods })[catalogModal] || []} onClose={() => setCatalogModal(null)}
-          onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)} />
+          onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)}
+          onDelete={(item) => handleDeleteCatalogItem(catalogModal, item)} usage={(name) => catalogUsage(catalogModal, name, orders)} />
       )}
       {showSlaSettings && isAdmin && <SlaSettingsModal current={slaSettings} onClose={() => setShowSlaSettings(false)} onSave={handleSaveSlaSettings} />}
       {showPassword && <ChangePasswordModal onClose={() => setShowPassword(false)} notify={notify} />}

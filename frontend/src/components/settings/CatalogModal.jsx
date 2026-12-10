@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Plus, Pencil, Eye, EyeOff, Check, X } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Check, X, Trash2 } from "lucide-react";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
 import Badge from "../ui/Badge";
 
-// Administración de un catálogo (orígenes de venta, transportadoras…). Una opción no se borra: se oculta,
-// para no romper los pedidos que la usan.
+// Administración de un catálogo (orígenes de venta, transportadoras, formas de pago).
+// Una opción que ya se usó en algún pedido no se borra: se oculta, para no perder el historial.
+// Una que nunca se usó (ej. creada dos veces por error) sí se puede eliminar.
 export const CATALOGS = {
   origins: {
     title: "Orígenes de venta",
@@ -41,11 +42,20 @@ export const CATALOGS = {
   },
 };
 
-export default function CatalogModal({ kind, items: origins, onClose, onCreate, onUpdate }) {
+export default function CatalogModal({ kind, items: origins, onClose, onCreate, onUpdate, onDelete, usage }) {
   const t = CATALOGS[kind];
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null); // { id, name }
+  const [confirmDelete, setConfirmDelete] = useState(null); // id
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove(o) {
+    setDeleting(true);
+    const ok = await onDelete(o);
+    setDeleting(false);
+    if (ok) setConfirmDelete(null);
+  }
   const exists = (n, exceptId) => origins.some((o) => o.id !== exceptId && o.name.trim().toLowerCase() === n.trim().toLowerCase());
 
   async function add(e) {
@@ -84,12 +94,23 @@ export default function CatalogModal({ kind, items: origins, onClose, onCreate, 
                 <Button size="sm" iconOnly icon={Check} variant="primary" aria-label="Guardar nombre" onClick={saveRename} disabled={!editing.name.trim() || exists(editing.name, o.id)} />
                 <Button size="sm" iconOnly icon={X} aria-label="Cancelar" onClick={() => setEditing(null)} />
               </>
+            ) : confirmDelete === o.id ? (
+              <div className="flex-1 flex flex-wrap items-center gap-2 rounded-lg bg-critBg/60 px-3 py-2">
+                <span className="flex-1 text-[13.5px]">¿Eliminar <b className="font-semibold">{o.name}</b>? No se usa en ningún pedido; queda registrado en Actividad.</span>
+                <Button size="sm" variant="critical" icon={Trash2} busy={deleting} onClick={() => remove(o)}>Eliminar</Button>
+                <Button size="sm" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
+              </div>
             ) : (
               <>
-                <span className={`flex-1 font-medium ${o.active ? "" : "text-ink3"}`}>{o.name}</span>
+                <span className={`flex-1 font-medium ${o.active ? "" : "text-ink3"}`}>{o.name}
+                  {usage && (() => { const n = usage(o.name); return <span className="block text-[12px] font-normal text-ink2">{n ? `Usado en ${n} pedido${n > 1 ? "s" : ""}` : "Sin usar en pedidos"}</span>; })()}
+                </span>
                 {!o.active && <Badge tone="neutral">Oculto</Badge>}
                 <Button size="sm" icon={Pencil} onClick={() => setEditing({ id: o.id, name: o.name })} aria-label={`Renombrar ${o.name}`}>Renombrar</Button>
                 <Button size="sm" icon={o.active ? EyeOff : Eye} onClick={() => onUpdate(o.id, { active: !o.active })}>{o.active ? "Ocultar" : "Mostrar"}</Button>
+                {onDelete && usage && usage(o.name) === 0 && (
+                  <Button size="sm" iconOnly icon={Trash2} onClick={() => setConfirmDelete(o.id)} aria-label={`Eliminar ${o.name}`} title="Eliminar (no se usa en ningún pedido)" />
+                )}
                 {t.flags && (
                   <div className="basis-full flex flex-wrap gap-x-4 gap-y-1 pl-0.5">
                     {t.flags.map((f) => (
@@ -110,7 +131,7 @@ export default function CatalogModal({ kind, items: origins, onClose, onCreate, 
           {t.flags.map((f) => <li key={f.key}><b className="font-semibold text-ink">{f.label}:</b> {f.hint}</li>)}
         </ul>
       )}
-      <p className="text-[12.5px] text-ink2 mt-3">{t.footer}</p>
+      <p className="text-[12.5px] text-ink2 mt-3">{t.footer} Solo se pueden eliminar las opciones que no se usan en ningún pedido (por ejemplo, una creada dos veces por error); las demás se ocultan.</p>
     </Modal>
   );
 }
