@@ -14,3 +14,11 @@ export const PENDING_CONFIRMATION_MESSAGE = "El pago no está confirmado: alguie
 export function isPendingPayment(order) {
   return order?.status === "abierto" && paymentPendingConfirmation(order);
 }
+
+// Comprobantes de pago del pedido: lista [{ path, name, at, by }].
+// Los pedidos anteriores tenían uno solo (proofPath / proofBy / proofAt): se leen como lista de uno.
+export function paymentProofs(payment) {
+  const p = payment || {};
+  if (Array.isArray(p.proofs)) return p.proofs;
+  return p.proofPath ? [{ path: p.proofPath, name: null, at: p.proofAt || null, by: p.proofBy || null }] : [];
+}

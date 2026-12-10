@@ -4,10 +4,10 @@ import { openDocument } from "../../services/storage";
 import Button, { buttonClass } from "../ui/Button";
 
 // Botón que abre el selector de archivos (label + input oculto, accesible con teclado)
-function FilePickButton({ accept, onFile, disabled, variant, icon: Icon, children }) {
+export function FilePickButton({ accept, onFile, disabled, variant, icon: Icon, children, multiple }) {
   return (
     <label className={`${buttonClass({ variant, size: "sm" })} focus-within:outline focus-within:outline-2 focus-within:outline-focus ${disabled ? "opacity-60 pointer-events-none" : ""}`}>
-      <input type="file" accept={accept} className="sr-only" onChange={onFile} disabled={disabled} />
+      <input type="file" accept={accept} className="sr-only" onChange={onFile} disabled={disabled} multiple={multiple} />
       <Icon size={14} strokeWidth={2.2} aria-hidden="true" />{children}
     </label>
   );

@@ -277,6 +277,16 @@ export default function App() {
     return true;
   }
 
+  // Comprobantes de pago: agregar ({ add: true, path, name }) o quitar ({ add: false, path })
+  async function handleChangeProofs(change) {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error } = await ordersApi.changePaymentProofs(order, change, session.user.email);
+    if (error) { notify(SAVE_ERROR, "error"); return false; }
+    await loadOrders();
+    return true;
+  }
+
   async function handleSetProof(path) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
@@ -356,7 +366,7 @@ export default function App() {
         ) : selected ? (
           <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
-            onSetPaid={handleSetPaid} onSetProof={handleSetProof} onPause={handlePause} onResume={handleResume}
+            onSetPaid={handleSetPaid} onSetProof={handleSetProof} onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}

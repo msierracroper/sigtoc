@@ -2,6 +2,7 @@ import { supabase } from "../lib/supabaseClient";
 import { STAGES } from "../constants/stages";
 import { nowIso, fmtMinutes } from "../utils/format";
 import { describeStageChanges } from "../utils/stageDiff";
+import { paymentProofs } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
 
@@ -239,7 +240,26 @@ export async function setAuthCode(order, code, userEmail) {
   return { error };
 }
 
-// Guarda (o quita, con path = null) el comprobante de pago
+// Comprobantes de pago (puede haber varios, ej. dos transferencias de bancos distintos).
+// add = true agrega el archivo; add = false lo quita de la lista. Cada cambio queda en la auditoría.
+export async function changePaymentProofs(order, { add, path, name }, userEmail) {
+  const ts = nowIso();
+  // Se lee lo último guardado: al subir varios archivos seguidos, cada uno parte de la lista ya actualizada.
+  const { data: fresh, error: readError } = await supabase.from("orders").select("payment, audit_log").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  const prev = fresh.payment || {};
+  const current = paymentProofs(prev);
+  const proofs = add ? [...current, { path, name: name || null, at: ts, by: userEmail }] : current.filter((p) => p.path !== path);
+  const payment = { ...prev, proofs };
+  delete payment.proofPath; delete payment.proofBy; delete payment.proofAt; // formato anterior (uno solo)
+  const n = proofs.length;
+  const action = `${add ? "Comprobante de pago agregado" : "Comprobante de pago quitado"}${name ? ` (${name})` : ""}. ${n === 0 ? "Sin comprobantes." : n === 1 ? "1 comprobante en total." : `${n} comprobantes en total.`}`;
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action }];
+  const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
+  return { error };
+}
+
+// (anterior) Guarda o quita un único comprobante — se conserva por compatibilidad
 export async function setPaymentProof(order, path, userEmail) {
   const ts = nowIso();
   const payment = { ...(order.payment || {}), proofPath: path, proofBy: path ? userEmail : null, proofAt: path ? ts : null };
