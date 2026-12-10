@@ -43,7 +43,7 @@ export async function createOrder({ cliente, user, slaSettings, existingCount })
   return { id, error };
 }
 
-// Finalizar por anomalía (motivo obligatorio)
+// Cancelar pedido (motivo obligatorio)
 export async function cancelOrder(order, reason, userEmail) {
   const ts = nowIso();
   const cancel_info = { reason, by: userEmail, at: ts };
@@ -55,9 +55,9 @@ export async function cancelOrder(order, reason, userEmail) {
     : order.stages;
   const audit_log = [...order.audit_log, {
     ts, user: userEmail,
-    action: `Pedido finalizado por anomalía en etapa ${order.current_stage} (${STAGES[order.current_stage - 1].name}). Motivo: ${reason}`,
+    action: `Pedido cancelado en etapa ${order.current_stage} (${STAGES[order.current_stage - 1].name}). Motivo: ${reason}`,
   }];
-  const whatsapp_log = [...order.whatsapp_log, { ts, text: `Pedido ${order.id} finalizado por anomalía: ${reason}` }];
+  const whatsapp_log = [...order.whatsapp_log, { ts, text: `Pedido ${order.id} cancelado: ${reason}` }];
   const { error } = await supabase.from("orders")
     .update({ status: "cancelado", cancel_info, audit_log, whatsapp_log, stages })
     .eq("id", order.id);

@@ -99,7 +99,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
 
       {order.status === "cancelado" && order.cancel_info && (
         <Banner tone="warning">
-          <b className="font-semibold">Pedido finalizado por anomalía en {stage.name}.</b> {order.cancel_info.reason}
+          <b className="font-semibold">Pedido cancelado en {stage.name}.</b> {order.cancel_info.reason}
           <span className="block text-[12.5px] mt-0.5 opacity-80">Registrado por {shortUser(order.cancel_info.by)} · {fmtShort(order.cancel_info.at)}</span>
         </Banner>
       )}

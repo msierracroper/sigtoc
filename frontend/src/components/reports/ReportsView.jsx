@@ -96,7 +96,7 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
             <KpiCard label="Pedidos creados" value={sum.created}
               delta={showDelta ? delta(sum.created, prevSum.created, { unit: " %", pct: true, neutral: true }) : null}
               trend={daily.map((d) => d.created)} />
-            <KpiCard label="Finalizados por anomalía" value={sum.anomalies}
+            <KpiCard label="Cancelados" value={sum.anomalies}
               delta={showDelta ? delta(sum.anomalies, prevSum.anomalies, { unit: "", lowerIsBetter: true }) : null}
               trend={daily.map((d) => d.anomalies)} />
           </div>
@@ -179,9 +179,9 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
             </ChartCard>
           </div>
 
-          <ChartCard className={more} title="Motivos de finalización por anomalía" subtitle={`${sum.anomalies} en el período · más recientes primero`}>
+          <ChartCard className={more} title="Motivos de cancelación" subtitle={`${sum.anomalies} en el período · más recientes primero`}>
             {data.anomalies.length === 0 ? (
-              <p className="text-ink2 py-4 text-center">No hubo anomalías en este período.</p>
+              <p className="text-ink2 py-4 text-center">No hubo pedidos cancelados en este período.</p>
             ) : (
               <ul>
                 {data.anomalies.map((o) => (

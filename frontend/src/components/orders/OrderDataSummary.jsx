@@ -20,7 +20,7 @@ function draftAsData(stageId, d) {
 }
 
 // Resumen de solo lectura de todo lo registrado en el pedido: etapas completadas + lo capturado en la etapa actual.
-// Sirve para validar un pedido detenido (stand by o anomalía) sin tener que abrir etapa por etapa.
+// Sirve para validar un pedido detenido (stand by o cancelado) sin tener que abrir etapa por etapa.
 export default function OrderDataSummary({ order }) {
   const blocks = [];
   for (const s of STAGES) {

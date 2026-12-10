@@ -2,7 +2,7 @@
 // aquí solo se decide qué mostrar habilitado. Rol null (cargando) se trata como operador.
 //   admin / operador: todo el flujo de pedidos.
 //   facturador: ve todo en lectura; solo registra Facturación (etapa 3), confirma pagos y, con el
-//   pedido en Facturación, lo pone en stand by, lo reanuda o lo finaliza por anomalía.
+//   pedido en Facturación, lo pone en stand by, lo reanuda o lo cancela.
 export const BILLING_STAGE = 3;
 
 export function permsFor(role) {
@@ -13,7 +13,7 @@ export function permsFor(role) {
     canEditStage: (stageId) => !billing || stageId === BILLING_STAGE,
     canManagePayment: !billing, // forma de pago, código de autorización, comprobante
     canConfirmPayment: true,
-    canHandleIssues: (order) => !billing || order?.current_stage === BILLING_STAGE, // stand by / anomalía
+    canHandleIssues: (order) => !billing || order?.current_stage === BILLING_STAGE, // stand by / cancelar
   };
 }
 

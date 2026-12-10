@@ -178,7 +178,7 @@ export default function App() {
     const { error } = await ordersApi.cancelOrder(order, reason, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
-    notify(`Pedido ${order.id} finalizado por anomalía.`);
+    notify(`Pedido ${order.id} cancelado.`);
   }
 
   async function handleEditStage(stageId, newData) {

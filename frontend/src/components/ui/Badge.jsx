@@ -35,9 +35,9 @@ export function SlaBadge({ sla, compact }) {
   return <Badge tone="success">En tiempo</Badge>;
 }
 
-// Estado general del pedido (cerrado / anomalía / en proceso)
+// Estado general del pedido (cerrado / cancelado / en proceso)
 export function OrderStatusBadge({ order, sla }) {
   if (order.status === "cerrado") return <Badge tone="neutral">Entregado</Badge>;
-  if (order.status === "cancelado") return <Badge tone="neutral">Anomalía</Badge>;
+  if (order.status === "cancelado") return <Badge tone="neutral">Cancelado</Badge>;
   return <SlaBadge sla={sla} />;
 }

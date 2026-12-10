@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { AlertTriangle, PauseCircle } from "lucide-react";
 import Button from "../ui/Button";
 
-// "¿No se puede continuar?": poner en stand by (pausa recuperable) o finalizar por anomalía (cierre definitivo).
+// "¿No se puede continuar?": poner en stand by (pausa recuperable) o cancelar (cierre definitivo).
 // Aisladas del botón de avanzar etapa y ambas con motivo obligatorio.
 const MODES = {
   pause: {
@@ -17,14 +17,14 @@ const MODES = {
     confirmVariant: "primary",
   },
   cancel: {
-    title: "Finalizar pedido por anomalía",
+    title: "Cancelar pedido",
     icon: AlertTriangle,
     box: "bg-[#FFF4F4] shadow-[inset_0_0_0_1px_#FECDCA]",
     titleCls: "text-crit",
-    note: "El pedido se cierra y no admite más etapas. El motivo queda en la auditoría.",
+    note: "El pedido queda CANCELADO y no admite más etapas. El motivo queda en la auditoría.",
     noteCls: "text-[#5C1B12]",
     placeholder: "Ej: el cliente canceló, mercancía no disponible, error en el pedido…",
-    confirm: "Confirmar y cerrar pedido",
+    confirm: "Confirmar cancelación",
     confirmVariant: "critical",
   },
 };
@@ -40,7 +40,7 @@ export default function IssueActions({ onPause, onCancel, canPause = true }) {
         <p className="text-[13px] text-ink2">¿No se puede continuar con este pedido?</p>
         <div className="flex flex-wrap gap-2">
           {canPause && <Button size="sm" icon={PauseCircle} onClick={() => setMode("pause")} className="h-10 sm:h-8">Poner en stand by</Button>}
-          <Button variant="criticalOutline" size="sm" onClick={() => setMode("cancel")} className="h-10 sm:h-8">Finalizar por anomalía</Button>
+          <Button variant="criticalOutline" size="sm" onClick={() => setMode("cancel")} className="h-10 sm:h-8">Cancelar pedido</Button>
         </div>
       </div>
     );

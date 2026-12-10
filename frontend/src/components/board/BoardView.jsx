@@ -9,7 +9,7 @@ import { shortUser } from "../../utils/format";
 
 /* ============ TABLERO (modo TV) ============
  * Vista de solo lectura para pantallas grandes, estilo tablero de aeropuerto.
- * /tablero                 → pedidos en curso + todos los entregados (al final, del más reciente al más antiguo) + anomalías del día
+ * /tablero                 → pedidos en curso + todos los entregados (al final, del más reciente al más antiguo) + cancelados del día
  * /tablero?etapa=bodega     → solo los pedidos abiertos en esa etapa (una TV por área)
  * Tamaños en vh/vw para que se lea igual en una TV 1080p, 4K o un monitor.
  * Lista fija (sin cambio automático de página): si hay más pedidos de los que caben, se recorre con el scroll del mouse.
@@ -38,7 +38,7 @@ function isToday(iso) {
 
 function rowStatus(o, sla) {
   if (o.status === "cerrado") return { label: "ENTREGADO", color: PAL.dim };
-  if (o.status === "cancelado") return { label: "ANOMALÍA", color: "#C9776F" };
+  if (o.status === "cancelado") return { label: "CANCELADO", color: "#C9776F" };
   if (sla?.paused) return { label: sla.pause?.kind === "preventa" ? "PREVENTA" : "STAND BY", color: "#7FB0F5" };
   if (sla?.state === "excedido") return { label: "EXCEDIDO", color: PAL.red };
   if (sla?.state === "alerta") return { label: "POR VENCER", color: PAL.amber };

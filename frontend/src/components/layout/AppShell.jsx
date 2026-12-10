@@ -6,7 +6,7 @@ import { isPendingPayment } from "../../utils/payment";
 export const ORDER_VIEWS = [
   { id: "todos", label: "Todos" },
   { id: "riesgo", label: "En riesgo" },
-  { id: "anomalias", label: "Anomalías" },
+  { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pagos por confirmar" }, // solo aparece si hay alguno
 ];
 

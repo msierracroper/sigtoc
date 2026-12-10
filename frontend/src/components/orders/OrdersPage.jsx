@@ -15,7 +15,7 @@ export const ORDER_TABS = [
   { id: "riesgo", label: "En riesgo" },
   { id: "abiertos", label: "Abiertos" },
   { id: "entregados", label: "Entregados" },
-  { id: "anomalias", label: "Anomalías" },
+  { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pago por confirmar" }, // solo aparece si hay alguno
 ];
 
@@ -59,7 +59,7 @@ function TimeCell({ order, sla }) {
     const start = order.stages[1]?.startedAt, end = order.stages[4]?.completedAt;
     return <span className="text-ink2">{start && end ? `Flujo completo en ${fmtMinutes((new Date(end) - new Date(start)) / 60000)}` : "—"}</span>;
   }
-  if (order.status === "cancelado") return <span className="text-ink2 line-clamp-1">{order.cancel_info?.reason || "Finalizado por anomalía"}</span>;
+  if (order.status === "cancelado") return <span className="text-ink2 line-clamp-1">{order.cancel_info?.reason || "Pedido cancelado"}</span>;
   if (!sla) return <span className="text-ink3">—</span>;
   const awaitingGuide = order.current_stage === 4 && order.stages?.[4]?.pickup?.awaitingGuide;
   if (sla.paused) return (
