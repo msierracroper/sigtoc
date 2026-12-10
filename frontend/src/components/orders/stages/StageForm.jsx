@@ -127,7 +127,7 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin, onSetPaid, onSetProof, onChangeProofs, onSetPickup, onSaveDraft }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, onChangeProofs, onSetPickup, onSaveDraft }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
@@ -222,9 +222,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         </div>
         <SwitchRow label="Es una preventa" checked={preventa} onChange={setPreventa} tone="info"
           description={preventa ? "Al finalizar Ingreso, el pedido queda en espera de mercancía: Bodega y su SLA arrancan cuando marques que llegó." : "Los productos aún no están en bodega."} />
-        {order && onSetPaid && (
+        {order && paymentActions && (
           <div className="pt-4 border-t border-line2">
-            <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} onChangeProofs={onChangeProofs} embedded />
+            <PaymentPanel order={order} paymentMethods={paymentMethods} actions={paymentActions} onChangeProofs={onChangeProofs} embedded />
           </div>
         )}
         <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfPath ? "Sube el PDF del pedido para continuar." : null}

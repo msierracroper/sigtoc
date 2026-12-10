@@ -1,5 +1,5 @@
 import { activePause, slaStatus } from "./sla";
-import { isPendingPayment, paymentPendingConfirmation } from "./payment";
+import { paymentSummary } from "./payment";
 import { stageClaim } from "./claim";
 
 // Compara dos versiones de la lista de pedidos y devuelve qué pasó, para las alertas sonoras.
@@ -35,8 +35,12 @@ export function diffOrders(prevList, nextList) {
       if (!stageClaim(prev) !== !stageClaim(next) && next.current_stage === prev.current_stage) push("tomado");
     }
 
-    if (!isPendingPayment(prev) && isPendingPayment(next)) push("pago");
-    else if (paymentPendingConfirmation(prev) && next.payment?.paid && !prev.payment?.paid) push("pagoOk");
+    // Pagos sin confirmar: uno nuevo → "pago"; se confirmó alguno → "pagoOk"
+    const pBefore = paymentSummary(prev.payment).pending.length, pAfter = paymentSummary(next.payment).pending.length;
+    const confirmedBefore = paymentSummary(prev.payment).lines.filter((l) => l.requiresConfirmation && l.confirmed).length;
+    const confirmedAfter = paymentSummary(next.payment).lines.filter((l) => l.requiresConfirmation && l.confirmed).length;
+    if (next.status === "abierto" && pAfter > pBefore) push("pago");
+    else if (confirmedAfter > confirmedBefore) push("pagoOk");
   }
   return events;
 }

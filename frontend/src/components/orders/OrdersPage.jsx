@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand } from "lucide-react";
-import { isPendingPayment } from "../../utils/payment";
+import { isPendingPayment, pendingMethodsText } from "../../utils/payment";
 import { stageClaim } from "../../utils/claim";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk, isAtRisk } from "../../utils/sla";
@@ -29,7 +29,7 @@ function ClaimBadge({ order }) {
 // Etiqueta visible en la fila: el pago (ej. transferencia) espera confirmación y bloquea la facturación
 function PendingPaymentBadge({ order }) {
   if (!isPendingPayment(order)) return null;
-  return <Badge tone="warning" icon={Banknote} title={`Pago por ${order.payment.method} sin confirmar: no se puede facturar hasta confirmarlo`}>Pago sin confirmar</Badge>;
+  return <Badge tone="warning" icon={Banknote} title={`Pago por ${pendingMethodsText(order)} sin confirmar: no se puede facturar hasta confirmarlo`}>Pago sin confirmar</Badge>;
 }
 
 const STAGE_FILTER_KEY = "sigtoc.stageFilter";
@@ -181,7 +181,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
         <Banner tone="warning" action={tab !== "pagos" && <Button size="sm" iconRight={ChevronRight} onClick={() => onTabChange("pagos")} className="mt-1.5">Ver pagos por confirmar</Button>}>
           <b className="font-semibold">{pendingPay.length === 1 ? "1 pago por confirmar." : `${pendingPay.length} pagos por confirmar.`}</b>{" "}
           <span className="hidden md:inline">
-            {pendingPay.slice(0, 2).map(({ o }, i) => <span key={o.id}>{i > 0 && " y "}{o.id} ({o.payment.method}, {o.cliente})</span>)}
+            {pendingPay.slice(0, 2).map(({ o }, i) => <span key={o.id}>{i > 0 && " y "}{o.id} ({pendingMethodsText(o)}, {o.cliente})</span>)}
             {pendingPay.length > 2 && ` y ${pendingPay.length - 2} más`}.{" "}
           </span>
           No se pueden facturar hasta que alguien confirme que el dinero llegó.

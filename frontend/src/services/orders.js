@@ -1,8 +1,8 @@
 import { supabase } from "../lib/supabaseClient";
 import { STAGES } from "../constants/stages";
-import { nowIso, fmtMinutes } from "../utils/format";
+import { nowIso, fmtMinutes, fmtCOP } from "../utils/format";
 import { describeStageChanges } from "../utils/stageDiff";
-import { paymentProofs } from "../utils/payment";
+import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
 
@@ -192,52 +192,133 @@ export async function resumeOrder(order, userEmail) {
   return { error };
 }
 
-// Marca o desmarca el pago (cualquier etapa). Queda en la auditoría quién lo hizo.
-export async function setPaid(order, paid, userEmail) {
+// ---------- Pago (puede ser mixto: varias formas de pago con su monto) ----------
+// Todas las operaciones leen el pago guardado más reciente antes de cambiarlo (dos personas pueden
+// estar registrando pagos a la vez) y recalculan el resumen "pagado". Cada cambio queda en la auditoría.
+
+function newLineId() {
+  return (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`).slice(0, 12);
+}
+
+// Pasa un pago del formato anterior (una sola forma de pago) a la lista de pagos
+function toLinesFormat(prev) {
+  if (!isLegacyPayment(prev)) return { ...prev };
+  const { method, requiresConfirmation, requiresAuthCode, authCode, ...rest } = prev || {};
+  return { ...rest, lines: paymentLines(prev).map((l) => ({ ...l, id: newLineId() })) };
+}
+
+// Recalcula paid / paidBy / paidAt según las líneas y el total
+function withPaidSummary(payment, prevPaid, userEmail, ts) {
+  const { paid } = paymentSummary(payment);
+  if (paid === !!prevPaid) return { ...payment, paid };
+  return { ...payment, paid, paidBy: paid ? userEmail : null, paidAt: paid ? ts : null };
+}
+
+async function mutatePayment(order, userEmail, change) {
   const ts = nowIso();
-  const prev = order.payment || {};
-  const payment = { ...prev, paid, paidBy: paid ? userEmail : null, paidAt: paid ? ts : null };
-  const action = prev.requiresConfirmation
-    ? (paid ? `Pago por ${prev.method} confirmado.` : `Se quitó la confirmación del pago por ${prev.method}.`)
-    : (paid ? "Pedido marcado como pagado." : "Se desmarcó el pago del pedido.");
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
-  const whatsapp_log = paid ? [...order.whatsapp_log, { ts, text: `Pago del pedido ${order.id} confirmado.` }] : order.whatsapp_log;
+  const { data: fresh, error: readError } = await supabase.from("orders").select("payment, audit_log, whatsapp_log").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  const prev = fresh.payment || {};
+  const result = change(prev, ts);
+  if (result.error) return { error: result.error };
+  const payment = result.payment;
+  const summaryBefore = paymentSummary(prev), summaryAfter = paymentSummary(payment);
+  const actions = [result.action];
+  if (summaryAfter.paid && !summaryBefore.paid) actions.push("Pago completo.");
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: actions.join(" ") }];
+  const whatsapp_log = summaryAfter.paid && !summaryBefore.paid
+    ? [...(fresh.whatsapp_log || []), { ts, text: `Pago del pedido ${order.id} completo.` }] : fresh.whatsapp_log || [];
   const { error } = await supabase.from("orders").update({ payment, audit_log, whatsapp_log }).eq("id", order.id);
-  return { error };
+  return { error, payment };
 }
 
-// Forma de pago del pedido (nombre del catálogo; "" = sin definir). Queda en la auditoría.
-// rules = { requiresConfirmation, requiresAuthCode } de la forma de pago elegida (se copian al pedido).
-// Si la nueva forma requiere confirmación, el pago vuelve a quedar sin confirmar.
-export async function setPaymentMethod(order, method, rules, userEmail) {
-  const ts = nowIso();
-  const prev = order.payment || {};
-  const requiresConfirmation = !!(method && rules?.requiresConfirmation);
-  const requiresAuthCode = !!(method && rules?.requiresAuthCode);
-  const resetPaid = requiresConfirmation && prev.paid;
-  const payment = {
-    ...prev, method: method || null, requiresConfirmation, requiresAuthCode,
-    authCode: requiresAuthCode ? prev.authCode || null : null,
-    ...(resetPaid ? { paid: false, paidBy: null, paidAt: null } : {}),
-  };
-  const action = !method ? "Se quitó la forma de pago."
-    : `Forma de pago: ${method}${requiresConfirmation ? " (pago sin confirmar)" : ""}.`;
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
-  const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
-  return { error };
+function lineLabel(l) { return `${l.method}${Number(l.amount) > 0 ? ` por ${fmtCOP(l.amount)}` : ""}`; }
+
+// Agrega una forma de pago. rules = { requiresConfirmation, requiresAuthCode } de la forma elegida (se copian a la línea).
+export async function addPaymentLine(order, { method, amount, authCode, rules }, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => {
+    const base = toLinesFormat(prev);
+    const line = {
+      id: newLineId(), method, amount: Number(amount) || 0,
+      requiresConfirmation: !!rules?.requiresConfirmation, requiresAuthCode: !!rules?.requiresAuthCode,
+      authCode: rules?.requiresAuthCode ? (authCode || "").trim() || null : null,
+      confirmed: false, confirmedBy: null, confirmedAt: null, addedBy: userEmail, addedAt: ts,
+    };
+    const payment = withPaidSummary({ ...base, lines: [...base.lines, line] }, prev.paid, userEmail, ts);
+    const action = `Pago agregado: ${lineLabel(line)}${line.authCode ? ` (código ${line.authCode})` : ""}${line.requiresConfirmation ? " — sin confirmar" : ""}.`;
+    return { payment, action };
+  });
 }
 
-// Código de autorización del pago con tarjeta
-export async function setAuthCode(order, code, userEmail) {
-  const ts = nowIso();
-  const prev = order.payment || {};
-  const value = code.trim() || null;
-  const payment = { ...prev, authCode: value };
-  const action = !value ? "Se quitó el código de autorización."
-    : prev.authCode ? `Código de autorización cambiado: ${prev.authCode} → ${value}.` : `Código de autorización: ${value}.`;
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action }];
-  const { error } = await supabase.from("orders").update({ payment, audit_log }).eq("id", order.id);
-  return { error };
+// Corrige el monto o el código de autorización de una forma de pago
+export async function updatePaymentLine(order, lineId, { amount, authCode }, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => {
+    const base = toLinesFormat(prev);
+    const idx = lineId === LEGACY_LINE_ID ? 0 : base.lines.findIndex((l) => l.id === lineId);
+    const old = base.lines[idx];
+    if (!old) return { error: { message: "La forma de pago ya no existe." } };
+    const next = { ...old };
+    const changes = [];
+    if (amount !== undefined && Number(amount) !== Number(old.amount)) {
+      next.amount = Number(amount) || 0;
+      changes.push(`monto ${Number(old.amount) > 0 ? fmtCOP(old.amount) : "sin registrar"} → ${fmtCOP(next.amount)}`);
+    }
+    if (authCode !== undefined && (authCode.trim() || null) !== (old.authCode || null)) {
+      next.authCode = authCode.trim() || null;
+      changes.push(next.authCode ? `código ${old.authCode ? `${old.authCode} → ` : ""}${next.authCode}` : "se quitó el código");
+    }
+    if (!changes.length) return { error: { unchanged: true } };
+    const lines = base.lines.map((l, i) => (i === idx ? next : l));
+    return { payment: withPaidSummary({ ...base, lines }, prev.paid, userEmail, ts), action: `Pago por ${old.method} corregido: ${changes.join(", ")}.` };
+  });
+}
+
+// Quita una forma de pago
+export async function removePaymentLine(order, lineId, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => {
+    const base = toLinesFormat(prev);
+    const idx = lineId === LEGACY_LINE_ID ? 0 : base.lines.findIndex((l) => l.id === lineId);
+    const old = base.lines[idx];
+    if (!old) return { error: { message: "La forma de pago ya no existe." } };
+    const lines = base.lines.filter((_, i) => i !== idx);
+    return { payment: withPaidSummary({ ...base, lines }, prev.paid, userEmail, ts), action: `Pago quitado: ${lineLabel(old)}.` };
+  });
+}
+
+// Confirma (o quita la confirmación de) un pago que la requiere, ej. una transferencia.
+// En pedidos del formato anterior solo cambia paid / paidBy / paidAt (lo único que puede tocar el facturador).
+export async function confirmPaymentLine(order, lineId, confirmed, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => {
+    if (isLegacyPayment(prev)) {
+      const payment = { ...prev, paid: confirmed, paidBy: confirmed ? userEmail : null, paidAt: confirmed ? ts : null };
+      return { payment, action: confirmed ? `Pago por ${prev.method || "—"} confirmado.` : `Se quitó la confirmación del pago por ${prev.method || "—"}.` };
+    }
+    const old = prev.lines.find((l) => l.id === lineId);
+    if (!old) return { error: { message: "La forma de pago ya no existe." } };
+    const lines = prev.lines.map((l) => (l.id === lineId ? { ...l, confirmed, confirmedBy: confirmed ? userEmail : null, confirmedAt: confirmed ? ts : null } : l));
+    const payment = withPaidSummary({ ...prev, lines }, prev.paid, userEmail, ts);
+    return { payment, action: confirmed ? `Pago confirmado: ${lineLabel(old)}.` : `Se quitó la confirmación del pago: ${lineLabel(old)}.` };
+  });
+}
+
+// Valor total del pedido (null = sin definir)
+export async function setPaymentTotal(order, total, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => {
+    const base = toLinesFormat(prev);
+    const value = Number(total) > 0 ? Number(total) : null;
+    if (value === (base.total ?? null)) return { error: { unchanged: true } };
+    const action = value == null ? "Se quitó el valor del pedido."
+      : base.total ? `Valor del pedido cambiado: ${fmtCOP(base.total)} → ${fmtCOP(value)}.` : `Valor del pedido: ${fmtCOP(value)}.`;
+    return { payment: withPaidSummary({ ...base, total: value }, prev.paid, userEmail, ts), action };
+  });
+}
+
+// (anterior) Marcar pagado sin forma de pago — se conserva para pedidos del formato anterior
+export async function setPaid(order, paid, userEmail) {
+  return mutatePayment(order, userEmail, (prev, ts) => ({
+    payment: { ...prev, paid, paidBy: paid ? userEmail : null, paidAt: paid ? ts : null },
+    action: paid ? "Pedido marcado como pagado." : "Se desmarcó el pago del pedido.",
+  }));
 }
 
 // Comprobantes de pago (puede haber varios, ej. dos transferencias de bancos distintos).

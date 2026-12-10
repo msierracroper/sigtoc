@@ -79,7 +79,7 @@ function Stepper({ order, sla, onView }) {
   );
 }
 
-export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onSetPaid, onSetProof, onChangeProofs, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, onSetPaymentMethod, onSetAuthCode, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
+export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onChangeProofs, onPause, onResume, onSetPickup, onSaveDraft, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
   const [viewingStage, setViewingStage] = useState(null);
   const sla = slaStatus(order, slaSettings, now);
   const stage = STAGES[order.current_stage - 1];
@@ -151,7 +151,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
                   </>
                 ) : <>
                 <StageForm key={`${order.id}-${order.current_stage}`} order={order} orderId={order.id} stageId={order.current_stage}
-                  origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onClaim={onClaim} currentUser={currentUser} isAdmin={isAdmin} onSetPaid={onSetPaid} onSetProof={onSetProof} onChangeProofs={onChangeProofs} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
+                  origins={origins} carriers={carriers} paymentMethods={paymentMethods} paymentActions={paymentActions} onClaim={onClaim} currentUser={currentUser} isAdmin={isAdmin} onChangeProofs={onChangeProofs} onSetPickup={onSetPickup} onSaveDraft={onSaveDraft}
                   onFinalize={(data) => onFinalizeStage(order.current_stage, data)} />
                 {perms.canHandleIssues(order) && <IssueActions onPause={onPause} onCancel={onCancelOrder} />}
                 </>}
@@ -161,7 +161,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
         </section>
 
         <aside className="lg:col-span-5 space-y-4">
-          {!paymentInForm && <PaymentPanel order={order} paymentMethods={paymentMethods} onSetPaymentMethod={onSetPaymentMethod} onSetAuthCode={onSetAuthCode} onSetPaid={onSetPaid} onSetProof={onSetProof} onChangeProofs={onChangeProofs} readOnly={order.status === "cancelado"} confirmOnly={!perms.canManagePayment} />}
+          {!paymentInForm && <PaymentPanel order={order} paymentMethods={paymentMethods} actions={paymentActions} onChangeProofs={onChangeProofs} readOnly={order.status === "cancelado"} confirmOnly={!perms.canManagePayment} />}
           <div className="card">
             <h3 className="flex items-center gap-2 px-4 pt-4 pb-2 font-semibold"><ClipboardList size={16} className="text-ink2" /> Registro de auditoría</h3>
             <ol className="px-4 pb-3 max-h-64 overflow-y-auto">

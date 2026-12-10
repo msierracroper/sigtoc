@@ -6,7 +6,7 @@ import * as ordersApi from "./services/orders";
 import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
 import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem } from "./services/catalogs";
-import { paymentPendingConfirmation, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
+import { paymentPendingConfirmation, paymentSummary, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
 import { fetchMyRole, fetchUserNames } from "./services/roles";
 import { setUserNames, shortUser } from "./utils/format";
 import { stageClaim, isMine, CLAIM_STAGES } from "./utils/claim";
@@ -233,30 +233,28 @@ export default function App() {
     return { error };
   }
 
-  // Pago y preventa (cualquier etapa)
-  async function handleSetPaid(paid) {
-    const order = orders.find((o) => o.id === selectedId);
-    if (!order) return;
-    const { error } = await ordersApi.setPaid(order, paid, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return; }
+  // Pago (cualquier etapa; puede ser mixto). Cada acción devuelve true/false para el formulario.
+  async function runPayment(fn, okMessage) {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error, payment } = await fn(order);
+    if (error?.unchanged) return true;
+    if (error) { notify(error.message && !error.code ? error.message : SAVE_ERROR, "error"); return false; }
     await loadOrders();
-    const confirmable = order.payment?.requiresConfirmation;
-    notify(confirmable
-      ? (paid ? `Pago de ${order.id} confirmado. Ya se puede facturar.` : `Se quitó la confirmación del pago de ${order.id}.`)
-      : (paid ? `Pedido ${order.id} marcado como pagado.` : `Se desmarcó el pago de ${order.id}.`));
+    const summary = paymentSummary(payment);
+    const message = typeof okMessage === "function" ? okMessage(order) : okMessage;
+    notify(summary.paid && !paymentSummary(order.payment).paid ? `${message} Pago de ${order.id} completo.` : message);
+    return true;
   }
-
-  async function handleSetPaymentMethod(method) {
-    const order = orders.find((o) => o.id === selectedId);
-    if (!order) return;
-    const item = (paymentMethods || []).find((m) => m.name === method);
-    const rules = { requiresConfirmation: !!item?.requires_confirmation, requiresAuthCode: !!item?.requires_auth_code };
-    const { error } = await ordersApi.setPaymentMethod(order, method, rules, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
-    notify(!method ? "Se quitó la forma de pago." : rules.requiresConfirmation
-      ? `Forma de pago: ${method}. El pago queda sin confirmar hasta que alguien lo confirme.` : `Forma de pago: ${method}.`);
-  }
+  const paymentActions = {
+    add: (line) => runPayment((o) => ordersApi.addPaymentLine(o, line, session.user.email),
+      line.rules.requiresConfirmation ? `Pago por ${line.method} agregado. Queda sin confirmar hasta que alguien lo confirme.` : `Pago por ${line.method} agregado.`),
+    update: (lineId, changes) => runPayment((o) => ordersApi.updatePaymentLine(o, lineId, changes, session.user.email), "Pago corregido."),
+    remove: (lineId) => runPayment((o) => ordersApi.removePaymentLine(o, lineId, session.user.email), "Forma de pago quitada."),
+    confirm: (lineId, confirmed) => runPayment((o) => ordersApi.confirmPaymentLine(o, lineId, confirmed, session.user.email),
+      (o) => confirmed ? `Pago confirmado en ${o.id}.` : `Se quitó la confirmación del pago de ${o.id}.`),
+    setTotal: (total) => runPayment((o) => ordersApi.setPaymentTotal(o, total, session.user.email), total ? "Valor del pedido guardado." : "Se quitó el valor del pedido."),
+  };
 
   // Tomar / liberar el pedido en Facturación (bloquea a los demás mientras alguien lo tiene)
   async function handleClaim(take) {
@@ -273,16 +271,6 @@ export default function App() {
     notify(take ? `Tomaste ${order.id}: nadie más puede facturarlo mientras lo tengas.` : `Liberaste ${order.id}: ya lo puede tomar otra persona.`);
   }
 
-  async function handleSetAuthCode(code) {
-    const order = orders.find((o) => o.id === selectedId);
-    if (!order) return false;
-    const { error } = await ordersApi.setAuthCode(order, code, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return false; }
-    await loadOrders();
-    notify(code.trim() ? "Código de autorización guardado." : "Código de autorización quitado.");
-    return true;
-  }
-
   // Comprobantes de pago: agregar ({ add: true, path, name }) o quitar ({ add: false, path })
   async function handleChangeProofs(change) {
     const order = ordersRef.current.find((o) => o.id === selectedId);
@@ -291,15 +279,6 @@ export default function App() {
     if (error) { notify(SAVE_ERROR, "error"); return false; }
     await loadOrders();
     return true;
-  }
-
-  async function handleSetProof(path) {
-    const order = orders.find((o) => o.id === selectedId);
-    if (!order) return;
-    const { error } = await ordersApi.setPaymentProof(order, path, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
-    notify(path ? "Comprobante de pago cargado." : "Comprobante de pago quitado.");
   }
 
   // Stand by: congela el SLA hasta reanudar (la preventa es un stand by automático)
@@ -370,9 +349,9 @@ export default function App() {
         ) : page === "activity" && isAdmin ? (
           <ActivityPage orders={orders} onOpenOrder={openOrder} />
         ) : selected ? (
-          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} onSetPaymentMethod={handleSetPaymentMethod} onSetAuthCode={handleSetAuthCode} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
+          <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} paymentActions={paymentActions} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
-            onSetPaid={handleSetPaid} onSetProof={handleSetProof} onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
+            onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
             onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}
