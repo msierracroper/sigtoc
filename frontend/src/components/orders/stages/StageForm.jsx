@@ -60,13 +60,14 @@ function ClaimBar({ claim, mine, isAdmin, onClaim }) {
   );
 }
 
-// Observación general de la entrega a domicilio (opcional)
-export function ObservationField({ id = "observacion", value, onChange }) {
+// Campo de observaciones (opcional): entrega a domicilio y observaciones del Ingreso
+export function ObservationField({ id = "observacion", value, onChange, label = "Observación general", optional = false,
+  placeholder = "Ej: dirección, quién recibe, horario o indicaciones para el domiciliario" }) {
   return (
     <div>
-      <label className="label" htmlFor={id}>Observación general</label>
+      <label className="label" htmlFor={id}>{label}{optional && <span className="text-ink3 font-normal"> (opcional)</span>}</label>
       <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3}
-        placeholder="Ej: dirección, quién recibe, horario o indicaciones para el domiciliario"
+        placeholder={placeholder}
         className="field h-auto py-2.5 resize-y min-h-[84px]" />
     </div>
   );
@@ -134,6 +135,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [preventa, setPreventa] = useState(!!d.preventa);
   const [pdfPath, setPdfPath] = useState(d.pdfPath ?? null);
   const [rutPath, setRutPath] = useState(d.rutPath ?? null);
+  const [observaciones, setObservaciones] = useState(d.observaciones ?? "");
   const [items, setItems] = useState(() => { const it = itemsFromData(d); return it.length ? it : [emptyItem()]; });
   const [sinSerial, setSinSerial] = useState(!!d.sinSerial);
   const [factura, setFactura] = useState(d.factura ?? "");
@@ -150,7 +152,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
 
   // ---- guardado automático ----
-  const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath }
+  const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath, observaciones }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
     : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete, contraentrega };
@@ -227,9 +229,13 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
             <PaymentPanel order={order} paymentMethods={paymentMethods} actions={paymentActions} onChangeProofs={onChangeProofs} embedded />
           </div>
         )}
+        <div className="pt-4 border-t border-line2">
+          <ObservationField id="observaciones-ingreso" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
+            placeholder="Cualquier dato del pedido que el equipo deba saber" />
+        </div>
         <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfPath ? "Sube el PDF del pedido para continuar." : null}
           note={preventa ? "Al finalizar, el pedido quedará en stand by hasta que llegue la mercancía." : null}>
-          {finishBtn(!pdfPath || !origen, () => ({ pdfPath, rutPath: rutPath || null, origen, preventa }))}
+          {finishBtn(!pdfPath || !origen, () => ({ pdfPath, rutPath: rutPath || null, origen, preventa, observaciones: observaciones.trim() || null }))}
         </ActionBar>
       </div>
     );

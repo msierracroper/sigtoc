@@ -187,10 +187,10 @@ export default function App() {
     notify(`Pedido ${order.id} cancelado.`);
   }
 
-  async function handleEditStage(stageId, newData) {
+  async function handleEditStage(stageId, newData, orderChanges) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
-    const { error, unchanged, version } = await ordersApi.editStage(order, stageId, newData, session.user.email);
+    const { error, unchanged, version } = await ordersApi.editStage(order, stageId, newData, session.user.email, orderChanges);
     if (error) { notify(SAVE_ERROR, "error"); return false; }
     if (unchanged) { notify("No hay cambios que guardar."); return true; }
     await loadOrders();

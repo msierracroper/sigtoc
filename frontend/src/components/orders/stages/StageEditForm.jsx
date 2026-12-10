@@ -6,9 +6,17 @@ import SerialListEditor from "./SerialListEditor";
 import { DeliveryModePicker, OriginSelect, CarrierSelect, ObservationField } from "./StageForm";
 import DestinationFields, { FreightField } from "./DestinationFields";
 import SwitchRow from "../../ui/SwitchRow";
-import { emptyItem, itemsFromData, stageDataFromItems } from "../../../utils/items";
+import { emptyItem, itemsFromData, stageDataFromItems, firstIncompleteRow, isNoSerial } from "../../../utils/items";
+import { isDestinationComplete } from "./DestinationFields";
+import { AlertCircle } from "lucide-react";
 
-export default function StageEditForm({ orderId, stageId, data, onSave, onCancel, busy, origins, carriers }) {
+// Edición de una etapa ya finalizada: se pueden corregir todos sus campos (con las mismas validaciones
+// de cuando se finalizó). Cada cambio queda en la auditoría y la versión anterior en el historial.
+// En Ingreso también se corrige el nombre del cliente del pedido.
+export default function StageEditForm({ orderId, stageId, data, cliente: clienteActual, onSave, onCancel, busy, origins, carriers }) {
+  const [cliente, setCliente] = useState(clienteActual || "");
+  const [observaciones, setObservaciones] = useState(data?.observaciones || "");
+  const [sinSerial, setSinSerial] = useState(() => stageId === 2 && isNoSerial(data));
   const [transportadora, setTransportadora] = useState(data?.transportadora || "");
   const [origen, setOrigen] = useState(data?.origen || "");
   const [pdfPath, setPdfPath] = useState(data?.pdfPath || null);
@@ -24,9 +32,10 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
   const [contraentrega, setContraentrega] = useState(!!data?.contraentrega);
 
   function save() {
-    if (stageId === 1) onSave({ ...data, pdfPath, rutPath, origen: origen || null });
+    if (missing) return;
+    if (stageId === 1) onSave({ ...data, pdfPath, rutPath, origen: origen || null, observaciones: observaciones.trim() || null }, { cliente: cliente.trim() });
     else if (stageId === 2) {
-      onSave(stageDataFromItems(items, false));
+      onSave(stageDataFromItems(items, sinSerial));
     }
     else if (stageId === 3) onSave({ factura });
     else {
@@ -38,8 +47,25 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
     }
   }
 
+  // Mismas reglas que al finalizar la etapa
+  const guia = modo === "guia";
+  const hasItem = items.some((i) => i.serial.trim());
+  const incompleteRow = firstIncompleteRow(items);
+  const missing = stageId === 1 ? (!cliente.trim() ? "Escribe el nombre del cliente." : !origen ? "Selecciona el origen de la venta." : !pdfPath ? "El PDF del pedido es obligatorio." : null)
+    : stageId === 2 ? (sinSerial ? null : incompleteRow ? `Completa la referencia y el serial de la fila ${incompleteRow}.` : !hasItem ? "Registra al menos un artículo, o marca que el pedido no lleva seriales." : null)
+    : stageId === 3 ? (!factura.trim() ? "Escribe el número de factura." : null)
+    : guia ? (!transportadora ? "Selecciona la transportadora." : !guiaFilePath ? "La foto o PDF de la guía es obligatoria."
+      : !isDestinationComplete(destino) ? "Completa el departamento y la ciudad de destino." : String(flete ?? "") === "" ? "Escribe el valor del flete." : null)
+    : null;
+
   return (
     <div className="space-y-3">
+      {stageId === 1 && (
+        <div>
+          <label className="label" htmlFor="cliente-edit">Cliente <span className="text-crit">*</span></label>
+          <input id="cliente-edit" value={cliente} onChange={(e) => setCliente(e.target.value)} className="field" autoComplete="off" />
+        </div>
+      )}
       {stageId === 1 && <OriginSelect value={origen} onChange={setOrigen} origins={origins} />}
       {stageId === 1 && data?.preventa && <p className="text-[12.5px] text-ink2">Pedido de preventa (no se puede cambiar después de finalizar Ingreso).</p>}
       {stageId === 1 && (
@@ -48,7 +74,10 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
           <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath} />
         </div>
       )}
-      {stageId === 2 && <SerialListEditor items={items} setItems={setItems} disabled={false} />}
+      {stageId === 1 && <ObservationField id="observaciones-edit" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
+        placeholder="Cualquier dato del pedido que el equipo deba saber" />}
+      {stageId === 2 && <SerialListEditor items={items} setItems={setItems} disabled={sinSerial} />}
+      {stageId === 2 && <SwitchRow label="Este pedido no lleva seriales" checked={sinSerial} onChange={setSinSerial} />}
       {stageId === 3 && (
         <div>
           <label className="label" htmlFor="factura-edit">Número de factura</label>
@@ -74,9 +103,11 @@ export default function StageEditForm({ orderId, stageId, data, onSave, onCancel
           {modo === "domicilio" && <ObservationField id="observacion-edit" value={observacion} onChange={setObservacion} />}
         </div>
       )}
-      <p className="text-[12.5px] text-ink2">Los datos actuales se conservan como versión anterior en el historial.</p>
+      {missing
+        ? <p className="flex items-start gap-1.5 text-[13px] font-medium text-crit"><AlertCircle size={15} className="flex-none mt-px text-critBar" />{missing}</p>
+        : <p className="text-[12.5px] text-ink2">Los datos actuales se conservan como versión anterior en el historial y el cambio queda en la auditoría.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={save} busy={busy}>Guardar nueva versión</Button>
+        <Button variant="primary" onClick={save} busy={busy} disabled={!!missing}>Guardar nueva versión</Button>
         <Button onClick={onCancel}>Cancelar</Button>
       </div>
     </div>

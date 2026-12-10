@@ -1,4 +1,4 @@
-import { itemsFromData, itemLabel } from "./items";
+import { itemsFromData, itemLabel, isNoSerial } from "./items";
 import { deliveryLabel } from "../constants/delivery";
 import { fmtCOP } from "./format";
 import { destinationText } from "../components/orders/stages/DestinationFields";
@@ -30,6 +30,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     field(out, "Origen de la venta", before.origen, after.origen);
     file(out, "PDF del pedido", before.pdfPath, after.pdfPath);
     file(out, "RUT", before.rutPath, after.rutPath);
+    field(out, "Observaciones", before.observaciones, after.observaciones);
   } else if (stageId === 2) {
     const prev = itemsFromData(before).map(itemLabel);
     const next = itemsFromData(after).map(itemLabel);
@@ -37,6 +38,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     const added = next.filter((x) => !prev.includes(x));
     if (removed.length) out.push(`Artículos quitados: ${removed.join(", ")}`);
     if (added.length) out.push(`Artículos agregados: ${added.join(", ")}`);
+    if (isNoSerial(before) !== isNoSerial(after)) out.push(isNoSerial(after) ? "Marcado como pedido sin seriales" : "Ya no está marcado como pedido sin seriales");
   } else if (stageId === 3) {
     field(out, "Factura", before.factura, after.factura);
   } else if (stageId === 4) {

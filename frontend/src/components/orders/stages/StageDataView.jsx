@@ -14,6 +14,7 @@ export default function StageDataView({ stageId, data }) {
         {data.preventa && <p className="py-1.5"><span className="text-ink2">Tipo: </span>Preventa</p>}
         <DocLink label="PDF del pedido" path={data.pdfPath} />
         <DocLink label="RUT" path={data.rutPath} emptyText="No adjuntado" />
+        {data.observaciones && <p className="py-1.5 whitespace-pre-line"><span className="text-ink2">Observaciones: </span>{data.observaciones}</p>}
       </div>
     );
   }

@@ -189,7 +189,7 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
 
       {viewingStage && (
         <StageHistoryModal orderId={order.id} stage={viewingStage} stageData={order.stages[viewingStage.id]}
-          origins={origins} carriers={carriers} canEdit={perms.canEditStage(viewingStage.id)} onClose={() => setViewingStage(null)} onSaveEdit={(newData) => onEditStage(viewingStage.id, newData)} />
+          origins={origins} carriers={carriers} canEdit={perms.canEditStage(viewingStage.id)} onClose={() => setViewingStage(null)} cliente={order.cliente} onSaveEdit={(newData, orderChanges) => onEditStage(viewingStage.id, newData, orderChanges)} />
       )}
     </div>
   );

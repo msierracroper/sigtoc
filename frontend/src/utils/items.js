@@ -28,6 +28,11 @@ export function firstIncompleteRow(items) {
 export function itemLabel(i) { return [i.ref, i.serial].filter(Boolean).join(" "); }
 
 // Datos de la etapa 2 a partir de los artículos
+// La etapa se finalizó marcando "Este pedido no lleva seriales"
+export function isNoSerial(data) {
+  return !!data && (data.seriales === "Sin serial" || !!data.sinSerial) && itemsFromData(data).length === 0;
+}
+
 export function stageDataFromItems(items, sinSerial) {
   if (sinSerial) return { items: [], serialesList: [], seriales: "Sin serial" };
   const clean = cleanItems(items);
