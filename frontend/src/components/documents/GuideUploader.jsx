@@ -1,23 +1,12 @@
-import React, { useState } from "react";
-import { uploadGuideFile, TOO_LARGE_MESSAGE } from "../../services/storage";
-import FileSlot from "./FileSlot";
+import React from "react";
+import { uploadGuideFile } from "../../services/storage";
+import { guideName } from "../../utils/orderFiles";
+import MultiPdfUploader from "./MultiPdfUploader";
 
-export default function GuideUploader({ orderId, label, required, onUploaded, uploadedPath }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setBusy(true); setError("");
-    const { path, error: err } = await uploadGuideFile(orderId, file);
-    setBusy(false);
-    if (err) { setError(err.code === "too_large" ? TOO_LARGE_MESSAGE : "No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo."); return; }
-    onUploaded(path);
-  }
-
-  return <FileSlot label={label} required={required} uploadedPath={uploadedPath} busy={busy} error={error}
-    accept="application/pdf,image/*" hint="Foto o PDF" onFile={handleFile} onRemove={() => onUploaded(null)}
-    removeConfirm="¿Quitar el archivo de la guía? Tendrás que volver a subirlo para cerrar el pedido." />;
+// Guía y rótulo de Despacho: uno o varios archivos (fotos o PDF). files = [{ path, name, at, by }]
+export default function GuideUploader({ orderId, required, files, onChange, currentUser }) {
+  return <MultiPdfUploader orderId={orderId} label="Cargar guía y rótulo" required={required} files={files} onChange={onChange} currentUser={currentUser}
+    accept="application/pdf,image/*" upload={uploadGuideFile} fileName={guideName} hint="Fotos o PDF · puedes elegir varios" addLabel="Agregar otro archivo"
+    onRemove={(f) => onChange(files.filter((x) => x.path !== f.path))}
+    removeConfirm="¿Quitar este archivo de la guía y rótulo? Queda registrado en la auditoría." />;
 }

@@ -6,7 +6,7 @@ import { STAGES } from "../../../constants/stages";
 import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
 import MultiPdfUploader from "../../documents/MultiPdfUploader";
-import { orderPdfs, pdfData } from "../../../utils/orderFiles";
+import { orderPdfs, pdfData, guideFiles, guideData } from "../../../utils/orderFiles";
 import { CUSTOMER_PENDING_MESSAGE } from "../../../utils/customers";
 import { isSeparado, separadoInfo, todayCO, SEPARADO_UNPAID_MESSAGE } from "../../../utils/separado";
 import { paymentSummary } from "../../../utils/payment";
@@ -149,7 +149,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [modoEntrega, setModoEntrega] = useState(d.modoEntrega ?? "guia");
   const [transportadora, setTransportadora] = useState(d.transportadora ?? "");
   const [guiaNumero, setGuiaNumero] = useState(d.guiaNumero ?? "");
-  const [guiaFilePath, setGuiaFilePath] = useState(d.guiaFilePath ?? null);
+  const [guiaFiles, setGuiaFiles] = useState(() => guideFiles(d));
   const [observacion, setObservacion] = useState(d.observacion ?? "");
   const [destino, setDestino] = useState(d.destino ?? null);
   const [flete, setFlete] = useState(d.flete ?? "");
@@ -162,7 +162,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const draft = stageId === 1 ? { origen, preventa, separado, separadoLimite: separado ? separadoLimite : "", ...pdfData(pdfFiles), rutPath, observaciones }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
-    : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete, contraentrega };
+    : { modoEntrega, transportadora, guiaNumero, ...guideData(guiaFiles), observacion, destino, flete, contraentrega };
   const draftKey = JSON.stringify(draft);
   const lastSaved = useRef(draftKey); // en el primer render el formulario es igual a lo guardado
   const pending = useRef(null);
@@ -299,7 +299,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   }
   const isGuide = modoEntrega === "guia";
   const missingCarrier = isGuide && !transportadora;
-  const missingGuide = isGuide && !guiaFilePath; // la foto o PDF de la guía es obligatoria; el número es opcional
+  const missingGuide = isGuide && !guiaFiles.length; // la guía y rótulo (fotos o PDF) son obligatorios; el número es opcional
   const missingDestination = isGuide && !isDestinationComplete(destino);
   const missingFreight = isGuide && String(flete ?? "") === "";
   const pickup = order?.stages?.[4]?.pickup;
@@ -316,7 +316,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
             <label className="label" htmlFor="guia">Número de guía <span className="text-ink3 font-normal">(opcional)</span></label>
             <input id="guia" value={guiaNumero} onChange={(e) => setGuiaNumero(e.target.value)} placeholder="Ej: 700012345678" className="field" />
           </div>
-          <GuideUploader orderId={orderId} label="Foto o PDF de la guía" required uploadedPath={guiaFilePath} onUploaded={setGuiaFilePath} />
+          <GuideUploader orderId={orderId} required files={guiaFiles} onChange={setGuiaFiles} currentUser={currentUser} />
           <DestinationFields value={destino} onChange={setDestino} />
           <FreightField value={flete} onChange={setFlete} />
           <SwitchRow label="Pago contra entrega" checked={contraentrega} onChange={setContraentrega} tone="info"
@@ -324,11 +324,11 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         </div>
       )}
       {modoEntrega === "domicilio" && <ObservationField value={observacion} onChange={setObservacion} />}
-      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, sube la foto o PDF de la guía para cerrar el pedido." : "Sube la foto o PDF de la guía para cerrar el pedido.")
+      <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, carga la guía y rótulo para cerrar el pedido." : "Carga la guía y rótulo para cerrar el pedido.")
         : missingDestination ? (destino?.mpioCod === "otro" ? "Escribe el nombre del lugar de destino para cerrar el pedido." : "Selecciona el departamento y la ciudad de destino para cerrar el pedido.")
         : missingFreight ? "Escribe el valor del flete para cerrar el pedido."
         : separadoUnpaid ? SEPARADO_UNPAID_MESSAGE : null}>
-        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight || separadoUnpaid, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
+        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight || separadoUnpaid, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, ...guideData(isGuide ? guiaFiles : []),
           destino: isGuide ? { ...destino, ciudad: destino.ciudad.trim(), otraCiudad: destino.mpioCod === "otro" } : null,
           flete: isGuide ? Number(flete) : null,
           contraentrega: isGuide ? contraentrega : false,

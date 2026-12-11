@@ -26,7 +26,7 @@ async function uploadOrderFile(orderId, prefix, original) {
   const file = await compressImage(original);
   if (tooLarge(file)) return { path: null, error: { code: "too_large" } };
   const ext = (file.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "") || "pdf";
-  const path = `${orderId}/${prefix}-${Date.now()}.${ext}`;
+  const path = `${orderId}/${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
   const { error } = await supabase.storage.from(PDF_BUCKET).upload(path, file, { upsert: true, contentType: file.type || "application/octet-stream" });
   return { path, error };
 }

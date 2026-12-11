@@ -1,7 +1,7 @@
 import { itemsFromData, itemLabel, isNoSerial } from "./items";
 import { deliveryLabel } from "../constants/delivery";
 import { fmtCOP } from "./format";
-import { orderPdfs, pdfName } from "./orderFiles";
+import { orderPdfs, pdfName, guideFiles, guideName } from "./orderFiles";
 import { destinationText } from "../components/orders/stages/DestinationFields";
 
 // Describe qué cambió al editar una etapa ya finalizada, campo por campo, para la auditoría.
@@ -22,6 +22,16 @@ function pdfList(out, before, after, removedSuffix = "") {
   const removed = prev.filter((f) => !next.some((n) => n.path === f.path));
   if (added.length) out.push(`PDF del pedido agregado: ${added.map((f) => pdfName(f)).join(", ")}`);
   if (removed.length) out.push(`PDF del pedido quitado${removedSuffix}: ${removed.map((f) => pdfName(f)).join(", ")}`);
+}
+
+// Guía y rótulo (Despacho): agregados y quitados (por archivo)
+function guideList(out, before, after, cap) {
+  const prev = guideFiles(before), next = guideFiles(after);
+  const added = next.filter((f) => !prev.some((p) => p.path === f.path));
+  const removed = prev.filter((f) => !next.some((n) => n.path === f.path));
+  const label = cap ? "Guía y rótulo" : "guía y rótulo";
+  if (added.length) out.push(`${label} agregado: ${added.map((f) => guideName(f)).join(", ")}`);
+  if (removed.length) out.push(`${label} quitado: ${removed.map((f) => guideName(f)).join(", ")}`);
 }
 
 function file(out, label, before, after) {
@@ -56,7 +66,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     if ((before.modo || "guia") !== (after.modo || "guia")) out.push(`Modo de entrega: ${shown(deliveryLabel(before.modo))} → ${shown(deliveryLabel(after.modo))}`);
     field(out, "Transportadora", before.transportadora, after.transportadora);
     field(out, "Número de guía", before.guiaNumero, after.guiaNumero);
-    file(out, "Archivo de guía", before.guiaFilePath, after.guiaFilePath);
+    guideList(out, before, after, true);
     field(out, "Observación", before.observacion, after.observacion);
     field(out, "Destino", destinationText(before.destino), destinationText(after.destino));
     const money = (v) => (v === null || v === undefined || v === "" ? "" : fmtCOP(v));
@@ -103,7 +113,7 @@ export function describeDraftChanges(stageId, before = {}, after = {}) {
     const bm = before.modoEntrega || "guia", am = after.modoEntrega || "guia";
     if (bm !== am) out.push(`modo de entrega: ${deliveryLabel(am)}`);
     if ((before.transportadora || "") !== (after.transportadora || "") && after.transportadora) out.push(`transportadora: ${after.transportadora}`);
-    file(out, "archivo de guía", before.guiaFilePath, after.guiaFilePath);
+    guideList(out, before, after, false);
     const dest = (d) => (d?.dptoCod && d?.mpioCod && d.mpioCod !== "otro" ? destinationText(d) : "");
     if (dest(before.destino) !== dest(after.destino) && dest(after.destino)) out.push(`destino: ${dest(after.destino)}`);
     if (!!before.contraentrega !== !!after.contraentrega) out.push(after.contraentrega ? "marcado pago contra entrega" : "desmarcado pago contra entrega");
@@ -135,7 +145,8 @@ export function describeStageData(stageId, d = {}) {
     if ((d.modo || "guia") === "guia") {
       if (d.transportadora) out.push(`Transportadora: ${d.transportadora}`);
       if (d.guiaNumero) out.push(`Guía: ${d.guiaNumero}`);
-      out.push(d.guiaFilePath ? "Archivo de guía adjunto" : "Sin archivo de guía");
+      const guias = guideFiles(d);
+      out.push(guias.length ? `Guía y rótulo (${guias.length}): ${guias.map((f, i) => guideName(f, i)).join(", ")}` : "Sin guía y rótulo");
       if (d.destino) out.push(`Destino: ${destinationText(d.destino)}`);
       if (d.flete !== null && d.flete !== undefined && d.flete !== "") out.push(`Flete: ${fmtCOP(d.flete)}`);
       out.push(`Pago contra entrega: ${d.contraentrega ? "sí" : "no"}`);

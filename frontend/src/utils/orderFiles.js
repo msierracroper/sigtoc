@@ -12,3 +12,17 @@ export function pdfName(f, i) { return f.name || (i === undefined ? "PDF del ped
 export function pdfData(files) {
   return { pdfFiles: files, pdfPath: files[0]?.path || null };
 }
+
+// Guía y rótulo (Etapa 4, envío con guía): pueden ser varios archivos (foto o PDF).
+// Formato: data.guiaFiles = [{ path, name, at, by }]; data.guiaFilePath = el primero (pedidos anteriores
+// tenían un solo archivo de guía).
+export function guideFiles(data) {
+  if (Array.isArray(data?.guiaFiles)) return data.guiaFiles;
+  return data?.guiaFilePath ? [{ path: data.guiaFilePath, name: null, at: null, by: null }] : [];
+}
+
+export function guideName(f, i) { return f.name || (i === undefined ? "Guía y rótulo" : `Guía y rótulo ${i + 1}`); }
+
+export function guideData(files) {
+  return { guiaFiles: files, guiaFilePath: files[0]?.path || null };
+}

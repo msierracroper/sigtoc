@@ -7,10 +7,13 @@ import Button from "../ui/Button";
 import { FilePickButton } from "./FileSlot";
 import ConfirmRemove from "../ui/ConfirmRemove";
 
-// PDF del pedido: uno o varios archivos. Se pueden elegir varios a la vez.
+// Varios archivos de un pedido (PDF del pedido en Ingreso; guía y rótulo en Despacho). Se pueden elegir varios a la vez.
 // files = [{ path, name, at, by }]; onChange(nuevaLista) al agregar; onRemove(file) al quitar
 // (siempre pide confirmación antes; removeConfirm = texto de la pregunta).
-export default function MultiPdfUploader({ orderId, label = "PDF del pedido", required, files, onChange, onRemove, removeConfirm, currentUser }) {
+// accept / upload(orderId, file) / fileName(f, i) / hint / addLabel permiten usarlo con fotos además de PDF.
+export default function MultiPdfUploader({ orderId, label = "PDF del pedido", required, files, onChange, onRemove, removeConfirm, currentUser,
+  accept = "application/pdf", upload = uploadOrderPdfFile, fileName = pdfName, hint = "PDF · puedes elegir varios", addLabel = "Agregar otro PDF" }) {
+  const onlyPdf = accept === "application/pdf";
   const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(null); // path
@@ -25,9 +28,9 @@ export default function MultiPdfUploader({ orderId, label = "PDF del pedido", re
     let message = "";
     for (let i = 0; i < picked.length; i++) {
       const f = picked[i];
-      if (f.type && f.type !== "application/pdf") { message = `${f.name}: el archivo debe ser PDF.`; continue; }
+      if (onlyPdf && f.type && f.type !== "application/pdf") { message = `${f.name}: el archivo debe ser PDF.`; continue; }
       setUploading(picked.length > 1 ? `${i + 1} de ${picked.length}` : "1");
-      const { path, error: err } = await uploadOrderPdfFile(orderId, f);
+      const { path, error: err } = await upload(orderId, f);
       if (err) { message = err.code === "too_large" ? `${f.name}: ${TOO_LARGE_MESSAGE}` : `${f.name}: no se pudo subir. Revisa tu conexión e inténtalo de nuevo.`; continue; }
       added.push({ path, name: f.name, at: new Date().toISOString(), by: currentUser || null });
     }
@@ -50,7 +53,7 @@ export default function MultiPdfUploader({ orderId, label = "PDF del pedido", re
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-[14px] sm:text-[13.5px] truncate">{label}{required && <span className="text-crit"> *</span>}</p>
-          <p className="text-[12.5px] text-ink2">{uploading ? (uploading === "1" ? "Subiendo…" : `Subiendo ${uploading}…`) : has ? `${files.length} archivo${files.length > 1 ? "s" : ""}` : "PDF · puedes elegir varios"}</p>
+          <p className="text-[12.5px] text-ink2">{uploading ? (uploading === "1" ? "Subiendo…" : `Subiendo ${uploading}…`) : has ? `${files.length} archivo${files.length > 1 ? "s" : ""}` : hint}</p>
         </div>
       </div>
 
@@ -60,16 +63,16 @@ export default function MultiPdfUploader({ orderId, label = "PDF del pedido", re
             <li key={f.path} className="py-2">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] truncate" title={f.name || undefined}>{pdfName(f, files.length > 1 ? i : undefined)}</p>
+                  <p className="text-[13.5px] truncate" title={f.name || undefined}>{fileName(f, files.length > 1 ? i : undefined)}</p>
                   {(f.by || f.at) && <p className="text-[12px] text-ink2 num truncate">{[f.by && shortUser(f.by), f.at && fmtShort(f.at)].filter(Boolean).join(" · ")}</p>}
                 </div>
-                <Button size="sm" icon={ExternalLink} onClick={() => openDocument(f.path)} aria-label={`Ver ${pdfName(f, i)}`}>Ver</Button>
+                <Button size="sm" icon={ExternalLink} onClick={() => openDocument(f.path)} aria-label={`Ver ${fileName(f, i)}`}>Ver</Button>
                 {onRemove && confirming !== f.path && (
-                  <Button size="sm" iconOnly icon={Trash2} busy={removing === f.path} aria-label={`Quitar ${pdfName(f, i)}`}
+                  <Button size="sm" iconOnly icon={Trash2} busy={removing === f.path} aria-label={`Quitar ${fileName(f, i)}`}
                     onClick={() => setConfirming(f.path)} />
                 )}
               </div>
-              {confirming === f.path && <ConfirmRemove className="mt-2" message={removeConfirm || `¿Quitar “${pdfName(f, i)}”?`} confirmLabel="Quitar archivo"
+              {confirming === f.path && <ConfirmRemove className="mt-2" message={removeConfirm || `¿Quitar “${fileName(f, i)}”?`} confirmLabel="Quitar archivo"
                 busy={removing === f.path} onConfirm={() => remove(f)} onCancel={() => setConfirming(null)} />}
             </li>
           ))}
@@ -77,8 +80,8 @@ export default function MultiPdfUploader({ orderId, label = "PDF del pedido", re
       )}
 
       <div className="mt-2.5">
-        <FilePickButton accept="application/pdf" onFile={handleFiles} disabled={!!uploading} variant="secondary" icon={has ? Plus : Upload} multiple>
-          {has ? "Agregar otro PDF" : "Elegir archivos"}
+        <FilePickButton accept={accept} onFile={handleFiles} disabled={!!uploading} variant="secondary" icon={has ? Plus : Upload} multiple>
+          {has ? addLabel : "Elegir archivos"}
         </FilePickButton>
       </div>
       {error && <p className="text-[12.5px] text-crit mt-1.5" role="alert">{error}</p>}
