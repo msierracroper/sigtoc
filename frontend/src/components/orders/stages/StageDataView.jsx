@@ -1,5 +1,6 @@
 import React from "react";
 import DocLink from "../../documents/DocLink";
+import { orderPdfs, pdfName } from "../../../utils/orderFiles";
 import { itemsFromData } from "../../../utils/items";
 import { fmtShort, shortUser, fmtCOP } from "../../../utils/format";
 import { destinationText } from "./DestinationFields";
@@ -12,7 +13,8 @@ export default function StageDataView({ stageId, data }) {
       <div>
         <p className="py-1.5"><span className="text-ink2">Origen de la venta: </span>{data.origen || "—"}</p>
         {data.preventa && <p className="py-1.5"><span className="text-ink2">Tipo: </span>Preventa</p>}
-        <DocLink label="PDF del pedido" path={data.pdfPath} />
+        {orderPdfs(data).length === 0 ? <DocLink label="PDF del pedido" path={null} />
+          : orderPdfs(data).map((f, i, all) => <DocLink key={f.path} label={pdfName(f, all.length > 1 ? i : undefined)} path={f.path} />)}
         <DocLink label="RUT" path={data.rutPath} emptyText="No adjuntado" />
         {data.observaciones && <p className="py-1.5 whitespace-pre-line"><span className="text-ink2">Observaciones: </span>{data.observaciones}</p>}
       </div>

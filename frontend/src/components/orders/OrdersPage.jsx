@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus } from "lucide-react";
 import { isPendingPayment, pendingMethodsText } from "../../utils/payment";
 import { stageClaim } from "../../utils/claim";
 import { STAGES } from "../../constants/stages";
@@ -95,7 +95,9 @@ function stageLabel(o) {
   return STAGES[o.current_stage - 1].short;
 }
 
-export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange, search, onSearch, onOpen, onNew }) {
+export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange, search, onSearch, onOpen, onNew, isCustomerPending = () => false }) {
+  const customerBadge = (o) => o.status === "abierto" && isCustomerPending(o)
+    ? <Badge tone="warning" icon={UserPlus} title="El cliente aún no está confirmado como creado en el sistema contable: no se puede facturar hasta confirmarlo">Cliente por crear</Badge> : null;
   const [stageFilter, setStageFilter] = useState(readStageFilter);
   const [slaFilter, setSlaFilter] = useState("");
   const [creatorFilter, setCreatorFilter] = useState("");
@@ -318,7 +320,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                       <td className="px-3.5 py-3">
                         <span className="font-semibold text-ink">{o.id}</span>
                         <div className="text-[12.5px] text-ink2 truncate max-w-[260px]">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
-                        {(isPendingPayment(o) || stageClaim(o)) && <div className="mt-1 flex flex-wrap gap-1"><PendingPaymentBadge order={o} /><ClaimBadge order={o} /></div>}
+                        {(isPendingPayment(o) || stageClaim(o) || customerBadge(o)) && <div className="mt-1 flex flex-wrap gap-1"><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-28" /></div></td>
                       <td className="px-3.5 py-3"><TimeCell order={o} sla={sla} /></td>
@@ -343,7 +345,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                     <span className="font-semibold text-[15px] truncate">{o.id}</span>
                     <OrderStatusBadge order={o} sla={sla} />
                     <span className="col-span-2 text-[13.5px] text-ink2 truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span>
-                    {(isPendingPayment(o) || stageClaim(o)) && <span className="col-span-2 flex flex-wrap gap-1"><PendingPaymentBadge order={o} /><ClaimBadge order={o} /></span>}
+                    {(isPendingPayment(o) || stageClaim(o) || customerBadge(o)) && <span className="col-span-2 flex flex-wrap gap-1"><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
                     <span className="col-span-2 flex justify-between items-center mt-1.5 text-[13.5px] text-ink2">
                       <span>{stageLabel(o)}{o.current_stage === 4 && o.status === "abierto" && o.stages?.[4]?.pickup?.awaitingGuide ? " · guía pendiente" : ""}</span>
                       {sla && <span>{sla.paused ? "Congelado · " : ""}<b className={`font-semibold ${sla.state === "excedido" ? "text-crit" : "text-ink"}`}>{fmtElapsed(sla.elapsedMin)}</b> de {sla.limitMin} min</span>}

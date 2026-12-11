@@ -3,6 +3,7 @@ import { STAGES } from "../constants/stages";
 import { nowIso, fmtMinutes, fmtCOP } from "../utils/format";
 import { describeStageChanges, describeDraftChanges, describeStageData } from "../utils/stageDiff";
 import { deleteDocument } from "./storage";
+import { orderPdfs, pdfData } from "../utils/orderFiles";
 import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
@@ -77,6 +78,7 @@ export async function editStage(order, stageId, newData, userEmail, orderChanges
   if (newCliente) changes.push(`Cliente: “${order.cliente}” → “${newCliente}”`);
   // El RUT quitado al editar Ingreso se elimina también del almacenamiento
   const rutRemoved = stageId === 1 && currentStage.data?.rutPath && !newData.rutPath ? currentStage.data.rutPath : null;
+  const pdfsRemoved = stageId === 1 ? orderPdfs(currentStage.data).filter((f) => !orderPdfs(newData).some((n) => n.path === f.path)) : [];
   changes.push(...describeStageChanges(stageId, currentStage.data, newData).map((c) => (rutRemoved && c === "RUT: quitado" ? "RUT: quitado y eliminado del almacenamiento" : c)));
   if (!changes.length) return { error: null, unchanged: true };
   const editHistory = [
@@ -92,7 +94,23 @@ export async function editStage(order, stageId, newData, userEmail, orderChanges
   const { error } = await supabase.from("orders").update({ stages, audit_log, ...(newCliente ? { cliente: newCliente } : {}) }).eq("id", order.id);
   let fileError = null;
   if (!error && rutRemoved) fileError = (await deleteDocument(rutRemoved)).error;
+  for (const f of error ? [] : pdfsRemoved) fileError = (await deleteDocument(f.path)).error || fileError;
   return { error, version: newVersion, fileError };
+}
+
+// Quita un PDF del pedido en el Ingreso en curso: lo elimina del almacenamiento y lo registra en la auditoría
+export async function removeOrderPdf(order, file, userEmail) {
+  const ts = nowIso();
+  const { data: fresh, error: readError } = await supabase.from("orders").select("stages, audit_log").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  const { error: fileError } = await deleteDocument(file.path);
+  if (fileError) return { error: fileError };
+  const st1 = fresh.stages?.[1] || {};
+  const strip = (d) => { const files = orderPdfs(d).filter((f) => f.path !== file.path); return { ...d, ...pdfData(files) }; };
+  const stages = { ...fresh.stages, 1: { ...st1, ...(st1.draft ? { draft: strip(st1.draft) } : {}), ...(orderPdfs(st1.data).length ? { data: strip(st1.data) } : {}) } };
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: `PDF del pedido quitado y eliminado del almacenamiento${file.name ? ` (${file.name})` : ""}.` }];
+  const { error } = await supabase.from("orders").update({ stages, audit_log }).eq("id", order.id);
+  return { error };
 }
 
 // Quita el RUT del Ingreso en curso: lo elimina del almacenamiento y lo registra en la auditoría

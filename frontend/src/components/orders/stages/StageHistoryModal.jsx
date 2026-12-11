@@ -6,7 +6,7 @@ import Button from "../../ui/Button";
 import StageDataView from "./StageDataView";
 import StageEditForm from "./StageEditForm";
 
-export default function StageHistoryModal({ orderId, cliente, stage, stageData, onClose, onSaveEdit, origins, carriers, canEdit = true }) {
+export default function StageHistoryModal({ orderId, cliente, currentUser, stage, stageData, onClose, onSaveEdit, origins, carriers, canEdit = true }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const history = stageData.editHistory || [];
@@ -17,7 +17,7 @@ export default function StageHistoryModal({ orderId, cliente, stage, stageData, 
       subtitle={`Completada ${fmtShort(stageData.completedAt)} · versión actual v${version}`}>
       <div className="space-y-5">
         {editing ? (
-          <StageEditForm orderId={orderId} cliente={cliente} stageId={stage.id} data={stageData.data} busy={busy} origins={origins} carriers={carriers}
+          <StageEditForm orderId={orderId} cliente={cliente} currentUser={currentUser} stageId={stage.id} data={stageData.data} busy={busy} origins={origins} carriers={carriers}
             onSave={async (newData, orderChanges) => { setBusy(true); const ok = await onSaveEdit(newData, orderChanges); setBusy(false); if (ok !== false) setEditing(false); }}
             onCancel={() => setEditing(false)} />
         ) : (

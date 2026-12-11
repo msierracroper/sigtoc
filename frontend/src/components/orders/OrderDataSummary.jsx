@@ -16,7 +16,7 @@ function draftAsData(stageId, d) {
     return { modo: d.modoEntrega, transportadora: d.transportadora || null, guiaNumero: d.guiaNumero || null, guiaFilePath: d.guiaFilePath || null, observacion: d.observacion || null, destino: d.destino?.ciudad ? d.destino : null, flete: d.flete === "" || d.flete === undefined ? null : Number(d.flete), contraentrega: d.modoEntrega === "guia" || !d.modoEntrega ? !!d.contraentrega : undefined };
   }
   if (stageId === 3) return d.factura ? { factura: d.factura } : null;
-  return d.origen || d.pdfPath || d.rutPath || d.observaciones ? { origen: d.origen, preventa: d.preventa, pdfPath: d.pdfPath, rutPath: d.rutPath, observaciones: d.observaciones } : null;
+  return d.origen || d.pdfPath || d.pdfFiles?.length || d.rutPath || d.observaciones ? { origen: d.origen, preventa: d.preventa, pdfPath: d.pdfPath, pdfFiles: d.pdfFiles, rutPath: d.rutPath, observaciones: d.observaciones } : null;
 }
 
 // Resumen de solo lectura de todo lo registrado en el pedido: etapas completadas + lo capturado en la etapa actual.

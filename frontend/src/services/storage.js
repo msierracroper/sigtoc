@@ -12,6 +12,14 @@ export async function uploadOrderPdf(orderId, kind, file) {
   return { path, error };
 }
 
+// PDF del pedido (pueden ser varios) -> {orderId}/pedido-{timestamp}.pdf
+export async function uploadOrderPdfFile(orderId, file) {
+  const path = `${orderId}/pedido-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.pdf`;
+  if (tooLarge(file)) return { path: null, error: { code: "too_large" } };
+  const { error } = await supabase.storage.from(PDF_BUCKET).upload(path, file, { upsert: true, contentType: "application/pdf" });
+  return { path, error };
+}
+
 // Archivo libre (PDF o imagen) -> {orderId}/{prefix}-{timestamp}.{ext}
 // Las fotos se comprimen antes de subir (ver utils/image.js); los PDF se suben tal cual.
 async function uploadOrderFile(orderId, prefix, original) {

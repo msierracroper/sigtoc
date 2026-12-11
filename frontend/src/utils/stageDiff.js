@@ -1,6 +1,7 @@
 import { itemsFromData, itemLabel, isNoSerial } from "./items";
 import { deliveryLabel } from "../constants/delivery";
 import { fmtCOP } from "./format";
+import { orderPdfs, pdfName } from "./orderFiles";
 import { destinationText } from "../components/orders/stages/DestinationFields";
 
 // Describe qué cambió al editar una etapa ya finalizada, campo por campo, para la auditoría.
@@ -12,6 +13,15 @@ function field(out, label, before, after) {
   const a = before ?? "";
   const b = after ?? "";
   if (String(a).trim() !== String(b).trim()) out.push(`${label}: ${shown(a)} → ${shown(b)}`);
+}
+
+// Lista de PDF del pedido: agregados y quitados (por archivo)
+function pdfList(out, before, after, removedSuffix = "") {
+  const prev = orderPdfs(before), next = orderPdfs(after);
+  const added = next.filter((f) => !prev.some((p) => p.path === f.path));
+  const removed = prev.filter((f) => !next.some((n) => n.path === f.path));
+  if (added.length) out.push(`PDF del pedido agregado: ${added.map((f) => pdfName(f)).join(", ")}`);
+  if (removed.length) out.push(`PDF del pedido quitado${removedSuffix}: ${removed.map((f) => pdfName(f)).join(", ")}`);
 }
 
 function file(out, label, before, after) {
@@ -28,7 +38,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
 
   if (stageId === 1) {
     field(out, "Origen de la venta", before.origen, after.origen);
-    file(out, "PDF del pedido", before.pdfPath, after.pdfPath);
+    pdfList(out, before, after, " y eliminado del almacenamiento");
     file(out, "RUT", before.rutPath, after.rutPath);
     field(out, "Observaciones", before.observaciones, after.observaciones);
   } else if (stageId === 2) {
@@ -77,7 +87,7 @@ export function describeDraftChanges(stageId, before = {}, after = {}) {
   if (stageId === 1) {
     if ((before.origen || "") !== (after.origen || "") && after.origen) out.push(`origen de la venta: ${after.origen}`);
     if (!!before.preventa !== !!after.preventa) out.push(after.preventa ? "marcado como preventa" : "ya no es preventa");
-    file(out, "PDF del pedido", before.pdfPath, after.pdfPath);
+    pdfList(out, before, after);
     file(out, "RUT", before.rutPath, after.rutPath);
   } else if (stageId === 2) {
     const prev = settledItems(before), next = settledItems(after);
@@ -107,7 +117,8 @@ export function describeStageData(stageId, d = {}) {
   if (stageId === 1) {
     if (d.origen) out.push(`Origen: ${d.origen}`);
     if (d.preventa) out.push("Preventa");
-    out.push(d.pdfPath ? "PDF del pedido adjunto" : "Sin PDF del pedido");
+    const pdfs = orderPdfs(d);
+    out.push(pdfs.length ? `PDF del pedido (${pdfs.length}): ${pdfs.map((f, i) => pdfName(f, i)).join(", ")}` : "Sin PDF del pedido");
     out.push(d.rutPath ? "RUT adjunto" : "Sin RUT");
     if (d.observaciones) out.push(`Observaciones: ${text(d.observaciones)}`);
   } else if (stageId === 2) {

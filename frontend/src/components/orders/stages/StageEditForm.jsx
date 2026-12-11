@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
+import MultiPdfUploader from "../../documents/MultiPdfUploader";
+import { orderPdfs, pdfData } from "../../../utils/orderFiles";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import { DeliveryModePicker, OriginSelect, CarrierSelect, ObservationField } from "./StageForm";
@@ -13,13 +15,13 @@ import { AlertCircle } from "lucide-react";
 // Edición de una etapa ya finalizada: se pueden corregir todos sus campos (con las mismas validaciones
 // de cuando se finalizó). Cada cambio queda en la auditoría y la versión anterior en el historial.
 // En Ingreso también se corrige el nombre del cliente del pedido.
-export default function StageEditForm({ orderId, stageId, data, cliente: clienteActual, onSave, onCancel, busy, origins, carriers }) {
+export default function StageEditForm({ orderId, stageId, data, cliente: clienteActual, onSave, onCancel, busy, origins, carriers, currentUser }) {
   const [cliente, setCliente] = useState(clienteActual || "");
   const [observaciones, setObservaciones] = useState(data?.observaciones || "");
   const [sinSerial, setSinSerial] = useState(() => stageId === 2 && isNoSerial(data));
   const [transportadora, setTransportadora] = useState(data?.transportadora || "");
   const [origen, setOrigen] = useState(data?.origen || "");
-  const [pdfPath, setPdfPath] = useState(data?.pdfPath || null);
+  const [pdfFiles, setPdfFiles] = useState(() => orderPdfs(data));
   const [rutPath, setRutPath] = useState(data?.rutPath || null);
   const [items, setItems] = useState(() => { const it = itemsFromData(data); return it.length ? it : [emptyItem()]; });
   const [factura, setFactura] = useState(data?.factura || "");
@@ -33,7 +35,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
 
   function save() {
     if (missing) return;
-    if (stageId === 1) onSave({ ...data, pdfPath, rutPath, origen: origen || null, observaciones: observaciones.trim() || null }, { cliente: cliente.trim() });
+    if (stageId === 1) onSave({ ...data, ...pdfData(pdfFiles), rutPath, origen: origen || null, observaciones: observaciones.trim() || null }, { cliente: cliente.trim() });
     else if (stageId === 2) {
       onSave(stageDataFromItems(items, sinSerial));
     }
@@ -51,7 +53,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
   const guia = modo === "guia";
   const hasItem = items.some((i) => i.serial.trim());
   const incompleteRow = firstIncompleteRow(items);
-  const missing = stageId === 1 ? (!cliente.trim() ? "Escribe el nombre del cliente." : !origen ? "Selecciona el origen de la venta." : !pdfPath ? "El PDF del pedido es obligatorio." : null)
+  const missing = stageId === 1 ? (!cliente.trim() ? "Escribe el nombre del cliente." : !origen ? "Selecciona el origen de la venta." : !pdfFiles.length ? "El PDF del pedido es obligatorio." : null)
     : stageId === 2 ? (sinSerial ? null : incompleteRow ? `Completa la referencia y el serial de la fila ${incompleteRow}.` : !hasItem ? "Registra al menos un artículo, o marca que el pedido no lleva seriales." : null)
     : stageId === 3 ? (!factura.trim() ? "Escribe el número de factura." : null)
     : guia ? (!transportadora ? "Selecciona la transportadora." : !guiaFilePath ? "La foto o PDF de la guía es obligatoria."
@@ -70,12 +72,14 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
       {stageId === 1 && data?.preventa && <p className="text-[12.5px] text-ink2">Pedido de preventa (no se puede cambiar después de finalizar Ingreso).</p>}
       {stageId === 1 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <PdfUploader orderId={orderId} kind="pedido" label="PDF del pedido" uploadedPath={pdfPath} onUploaded={setPdfPath} />
+          <MultiPdfUploader orderId={orderId} required files={pdfFiles} onChange={setPdfFiles} currentUser={currentUser}
+            onRemove={(f) => setPdfFiles((list) => list.filter((x) => x.path !== f.path))} />
           <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath}
             onRemove={() => setRutPath(null)} />
         </div>
       )}
       {stageId === 1 && data?.rutPath && !rutPath && <p className="text-[12.5px] text-warn">El RUT se eliminará del almacenamiento al guardar la nueva versión.</p>}
+      {stageId === 1 && orderPdfs(data).some((f) => !pdfFiles.some((x) => x.path === f.path)) && <p className="text-[12.5px] text-warn">Los PDF quitados se eliminarán del almacenamiento al guardar la nueva versión.</p>}
       {stageId === 1 && <ObservationField id="observaciones-edit" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
         placeholder="Cualquier dato del pedido que el equipo deba saber" />}
       {stageId === 2 && <SerialListEditor items={items} setItems={setItems} disabled={sinSerial} />}

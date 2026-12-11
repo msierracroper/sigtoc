@@ -5,6 +5,9 @@ import { emptyItem, itemsFromData, cleanItems, firstIncompleteRow, stageDataFrom
 import { STAGES } from "../../../constants/stages";
 import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
+import MultiPdfUploader from "../../documents/MultiPdfUploader";
+import { orderPdfs, pdfData } from "../../../utils/orderFiles";
+import { CUSTOMER_PENDING_MESSAGE } from "../../../utils/customers";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import SwitchRow from "../../ui/SwitchRow";
@@ -128,12 +131,12 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, onChangeProofs, onSetPickup, onSaveDraft, onRemoveRut }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, onChangeProofs, onSetPickup, onSaveDraft, onRemoveRut, onRemovePdf, customerPending }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
   const [preventa, setPreventa] = useState(!!d.preventa);
-  const [pdfPath, setPdfPath] = useState(d.pdfPath ?? null);
+  const [pdfFiles, setPdfFiles] = useState(() => orderPdfs(d));
   const [rutPath, setRutPath] = useState(d.rutPath ?? null);
   const [observaciones, setObservaciones] = useState(d.observaciones ?? "");
   const [items, setItems] = useState(() => { const it = itemsFromData(d); return it.length ? it : [emptyItem()]; });
@@ -152,7 +155,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
 
   // ---- guardado automático ----
-  const draft = stageId === 1 ? { origen, preventa, pdfPath, rutPath, observaciones }
+  const draft = stageId === 1 ? { origen, preventa, ...pdfData(pdfFiles), rutPath, observaciones }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
     : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete, contraentrega };
@@ -219,7 +222,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         {status}
         <OriginSelect value={origen} onChange={setOrigen} origins={origins} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <PdfUploader orderId={orderId} kind="pedido" label="PDF del pedido" required uploadedPath={pdfPath} onUploaded={setPdfPath} />
+          <MultiPdfUploader orderId={orderId} required files={pdfFiles} onChange={setPdfFiles} currentUser={currentUser}
+            onRemove={onRemovePdf && (async (f) => { if (await onRemovePdf(f)) setPdfFiles((list) => list.filter((x) => x.path !== f.path)); })}
+            removeConfirm="¿Quitar este PDF? El archivo se elimina del almacenamiento y queda registrado en la auditoría." />
           <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath}
             onRemove={onRemoveRut && (async () => { if (await onRemoveRut()) setRutPath(null); })}
             removeConfirm="¿Quitar el RUT? El archivo se elimina del almacenamiento y queda registrado en la auditoría." />
@@ -235,9 +240,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
           <ObservationField id="observaciones-ingreso" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
             placeholder="Cualquier dato del pedido que el equipo deba saber" />
         </div>
-        <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfPath ? "Sube el PDF del pedido para continuar." : null}
+        <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfFiles.length ? "Sube el PDF del pedido para continuar." : null}
           note={preventa ? "Al finalizar, el pedido quedará en stand by hasta que llegue la mercancía." : null}>
-          {finishBtn(!pdfPath || !origen, () => ({ pdfPath, rutPath: rutPath || null, origen, preventa, observaciones: observaciones.trim() || null }))}
+          {finishBtn(!pdfFiles.length || !origen, () => ({ ...pdfData(pdfFiles), rutPath: rutPath || null, origen, preventa, observaciones: observaciones.trim() || null }))}
         </ActionBar>
       </div>
     );
@@ -260,6 +265,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
     const pendingPayment = paymentPendingConfirmation(order);
     const missing = !canEdit ? (claim ? `Lo tiene tomado ${shortUser(claim.by)}: solo esa persona puede facturarlo.` : "Toma el pedido para registrar la factura.")
       : pendingPayment ? PENDING_CONFIRMATION_MESSAGE
+      : customerPending ? CUSTOMER_PENDING_MESSAGE
       : !factura.trim() ? "Escribe el número de factura para continuar." : null;
     return (
       <div>
@@ -269,7 +275,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         <input id="factura" value={factura} onChange={(e) => setFactura(e.target.value)} placeholder="Ej: FE-2026-9041" className="field"
           disabled={!canEdit} title={!canEdit ? "Toma el pedido para escribir la factura" : undefined} />
         <ActionBar missing={missing}>
-          {finishBtn(!canEdit || !factura.trim() || pendingPayment, () => ({ factura: factura.trim() }))}
+          {finishBtn(!canEdit || !factura.trim() || pendingPayment || customerPending, () => ({ factura: factura.trim() }))}
         </ActionBar>
       </div>
     );

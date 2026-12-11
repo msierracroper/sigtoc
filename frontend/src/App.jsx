@@ -11,7 +11,8 @@ import { fetchMyRole, fetchUserNames } from "./services/roles";
 import { setUserNames, shortUser } from "./utils/format";
 import { stageClaim, isMine, CLAIM_STAGES } from "./utils/claim";
 import { permsFor } from "./utils/permissions";
-import { fetchCustomers, ensureCustomer } from "./services/customers";
+import { fetchCustomers, ensureCustomer, confirmCustomer } from "./services/customers";
+import { customerStatus, customerPending, CUSTOMER_PENDING_MESSAGE } from "./utils/customers";
 import { isPushSupported, registerServiceWorker, getPushSubscription, subscribePush, unsubscribePush } from "./services/push";
 import LoginScreen from "./components/auth/LoginScreen";
 import AppShell from "./components/layout/AppShell";
@@ -73,6 +74,7 @@ export default function App() {
   const [carriers, setCarriers] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [customerTracking, setCustomerTracking] = useState(false); // la base ya tiene "cliente creado en el sistema contable"
   const [, setNamesLoaded] = useState(0); // re-render al cargar los nombres de usuario // null = no se pudieron cargar (la búsqueda queda vacía)
   const [pushEnabled, setPushEnabled] = useState(false);
   const [toast, setToast] = useState(null);
@@ -131,6 +133,12 @@ export default function App() {
     if (data) { setOrders(data); setLastUpdate(Date.now()); }
   }
 
+  async function loadCustomers() {
+    const { items, tracked } = await fetchCustomers();
+    setCustomers(items);
+    setCustomerTracking(tracked);
+  }
+
   async function loadCatalog(kind) {
     const items = await fetchCatalog(kind);
     ({ origins: setOrigins, carriers: setCarriers, payments: setPaymentMethods })[kind](items);
@@ -145,9 +153,9 @@ export default function App() {
     if (!session) return;
     loadOrders();
     loadSlaSettings();
-    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); fetchCustomers().then(setCustomers); }
+    if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); loadCustomers(); }
     fetchUserNames().then((m) => { setUserNames(m); setNamesLoaded((n) => n + 1); });
-    const unsubscribe = subscribeToChanges({ onOrders: loadOrders, onSettings: loadSlaSettings });
+    const unsubscribe = subscribeToChanges({ onOrders: () => { loadOrders(); if (!IS_BOARD) loadCustomers(); }, onSettings: loadSlaSettings });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
     return () => { unsubscribe(); if (poll) clearInterval(poll); };
   }, [session]);
@@ -173,7 +181,7 @@ export default function App() {
     const { id, error } = await ordersApi.createOrder({ cliente, user: session.user, slaSettings, existingCount: orders.length });
     if (error) { notify(SAVE_ERROR, "error"); return; }
     // El cliente nuevo queda guardado para los próximos pedidos (si falla, el pedido ya está creado)
-    if (isNewCustomer) ensureCustomer(cliente, session.user.id).then(() => fetchCustomers().then(setCustomers));
+    if (isNewCustomer) ensureCustomer(cliente, session.user.id).then(loadCustomers);
     await loadOrders(); setShowNewOrder(false); openOrder(id);
     notify(`Pedido ${id} creado. Sube el PDF del pedido para avanzar.`);
   }
@@ -194,8 +202,33 @@ export default function App() {
     if (error) { notify(SAVE_ERROR, "error"); return false; }
     if (unchanged) { notify("No hay cambios que guardar."); return true; }
     await loadOrders();
-    if (fileError) notify(`${STAGES[stageId - 1].name} editada (v${version}), pero el archivo del RUT no se pudo eliminar del almacenamiento${fileError.code === "not_allowed" ? ": falta correr el script 20261214120000_sigtoc_delete_rut.sql" : ""}.`, "error");
+    if (fileError) notify(`${STAGES[stageId - 1].name} editada (v${version}), pero un archivo quitado no se pudo eliminar del almacenamiento${fileError.code === "not_allowed" ? ": falta correr el script 20261215120000_sigtoc_cliente_contable.sql" : ""}.`, "error");
     else notify(`${STAGES[stageId - 1].name} editada: ahora en v${version}. El cambio quedó en la auditoría.`);
+    return true;
+  }
+
+  // Cliente creado en el sistema contable (confirmación del cliente, vale para todos sus pedidos)
+  async function handleConfirmCustomer(confirmed) {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error, notInstalled } = await confirmCustomer(order, confirmed, session.user.email);
+    if (error) { notify(notInstalled ? "Falta correr en Supabase el script 20261215120000_sigtoc_cliente_contable.sql." : SAVE_ERROR, "error"); return false; }
+    await Promise.all([loadCustomers(), loadOrders()]);
+    notify(confirmed ? `Cliente “${order.cliente}” confirmado: ya está creado en el sistema contable.` : `Se quitó la confirmación del cliente “${order.cliente}”.`);
+    return true;
+  }
+
+  // Quitar un PDF del pedido en el Ingreso en curso (se elimina del almacenamiento)
+  async function handleRemovePdf(file) {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error } = await ordersApi.removeOrderPdf(order, file, session.user.email);
+    if (error) {
+      notify(error.code === "not_allowed" ? "No se pudo eliminar el PDF: falta correr en Supabase el script 20261215120000_sigtoc_cliente_contable.sql (o tu rol no lo permite)." : SAVE_ERROR, "error");
+      return false;
+    }
+    await loadOrders();
+    notify("PDF quitado y eliminado del almacenamiento.");
     return true;
   }
 
@@ -331,6 +364,7 @@ export default function App() {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
     if (stageId === 3 && paymentPendingConfirmation(order)) { notify(PENDING_CONFIRMATION_MESSAGE, "error"); return; }
+    if (stageId === 3 && customerPending(order, customers, customerTracking)) { notify(CUSTOMER_PENDING_MESSAGE, "error"); return; }
     if (CLAIM_STAGES.includes(stageId)) {
       const claim = stageClaim(order);
       if (!isMine(claim, session.user.email)) {
@@ -379,10 +413,11 @@ export default function App() {
           <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} paymentActions={paymentActions} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
-            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} onRemoveRut={handleRemoveRut} />
+            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} onRemoveRut={handleRemoveRut} onRemovePdf={handleRemovePdf}
+            customer={customerStatus(selected, customers, customerTracking)} onConfirmCustomer={handleConfirmCustomer} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}
-            search={search} onSearch={setSearch} onOpen={openOrder} onNew={perms.canCreateOrders ? () => setShowNewOrder(true) : null} />
+            search={search} onSearch={setSearch} onOpen={openOrder} isCustomerPending={(o) => customerPending(o, customers, customerTracking)} onNew={perms.canCreateOrders ? () => setShowNewOrder(true) : null} />
         )}
       </AppShell>
 
