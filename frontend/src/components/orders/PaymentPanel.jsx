@@ -41,13 +41,13 @@ function TotalField({ orderId, total, onSave, readOnly }) {
   if (readOnly) return total ? <p className="text-[13.5px]"><span className="text-ink2">Valor del pedido: </span><b className="font-semibold num">{fmtCOP(total)}</b></p> : null;
   return (
     <div>
-      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido</label>
+      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido <span className="text-ink3 font-normal">(opcional · ayuda para pago mixto)</span></label>
       <div className="flex gap-2">
         <MoneyInput id={`total-${orderId}`} value={value} onChange={setValue} disabled={busy} className="flex-1" placeholder="Ej: 1.250.000"
           onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
         {dirty && <Button onClick={save} busy={busy}>Guardar</Button>}
       </div>
-      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">Con el valor, el sistema avisa cuánto falta por pagar.</p>}
+      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">Solo hace falta si el cliente paga con varios medios: escribe el valor total y el sistema irá indicando cuánto falta por pagar.</p>}
     </div>
   );
 }
