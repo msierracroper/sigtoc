@@ -3,7 +3,8 @@ import { DEFAULT_SLA, STAGES } from "./constants/stages";
 import { slaStatus, isAtRisk } from "./utils/sla";
 import * as auth from "./services/auth";
 import * as ordersApi from "./services/orders";
-import { fetchSlaSettings, saveSlaSettings } from "./services/settings";
+import { fetchSlaSettings, saveSlaSettings, fetchBusinessHours, saveBusinessHours } from "./services/settings";
+import { setBusinessHours, getBusinessHours } from "./utils/businessHours";
 import { subscribeToChanges } from "./services/realtime";
 import { fetchCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem, catalogUsage } from "./services/catalogs";
 import { paymentPendingConfirmation, paymentSummary, PENDING_CONFIRMATION_MESSAGE } from "./utils/payment";
@@ -74,6 +75,8 @@ export default function App() {
   const [carriers, setCarriers] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [hoursInstalled, setHoursInstalled] = useState(false); // la base ya guarda el horario laboral
+  const [, setHoursVersion] = useState(0); // re-render al cambiar el horario laboral
   const [customerTracking, setCustomerTracking] = useState(false); // la base ya tiene "cliente creado en el sistema contable"
   const [, setNamesLoaded] = useState(0); // re-render al cargar los nombres de usuario // null = no se pudieron cargar (la búsqueda queda vacía)
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -145,8 +148,11 @@ export default function App() {
   }
 
   async function loadSlaSettings() {
-    const sla = await fetchSlaSettings();
+    const [sla, hours] = await Promise.all([fetchSlaSettings(), fetchBusinessHours()]);
     if (sla) setSlaSettings(sla);
+    setBusinessHours(hours); // null → horario por defecto (lun–vie 9–18, sáb 9–13, sin festivos)
+    setHoursInstalled(!!hours);
+    setHoursVersion((v) => v + 1);
   }
 
   useEffect(() => {
@@ -170,9 +176,14 @@ export default function App() {
     window.scrollTo(0, 0);
   }
 
-  async function handleSaveSlaSettings(newSla) {
+  async function handleSaveSlaSettings(newSla, newHours) {
     const { error } = await saveSlaSettings(newSla);
     if (error) { notify(SAVE_ERROR, "error"); return; }
+    if (newHours) {
+      const { error: hoursError } = await saveBusinessHours(newHours);
+      if (hoursError) { notify("Se guardaron los minutos, pero no el horario laboral: falta correr en Supabase el script 20261216120000_sigtoc_horario_laboral.sql.", "error"); return; }
+      setBusinessHours(newHours); setHoursVersion((v) => v + 1);
+    }
     setSlaSettings(newSla); setShowSlaSettings(false);
     notify("Configuración de SLA guardada.");
   }
@@ -427,7 +438,7 @@ export default function App() {
           onCreate={(name) => handleCreateCatalogItem(catalogModal, name)} onUpdate={(id, changes) => handleUpdateCatalogItem(catalogModal, id, changes)}
           onDelete={(item) => handleDeleteCatalogItem(catalogModal, item)} usage={(name) => catalogUsage(catalogModal, name, orders)} />
       )}
-      {showSlaSettings && isAdmin && <SlaSettingsModal current={slaSettings} onClose={() => setShowSlaSettings(false)} onSave={handleSaveSlaSettings} />}
+      {showSlaSettings && isAdmin && <SlaSettingsModal current={slaSettings} hours={getBusinessHours()} hoursInstalled={hoursInstalled} onClose={() => setShowSlaSettings(false)} onSave={handleSaveSlaSettings} />}
       {showPassword && <ChangePasswordModal onClose={() => setShowPassword(false)} notify={notify} />}
       <Toast toast={toast} onClose={closeToast} />
     </>

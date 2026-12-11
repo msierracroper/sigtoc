@@ -3,6 +3,7 @@ import { Maximize, LayoutList, Volume2, VolumeX } from "lucide-react";
 import { updateSoundSettings, useAudioLocked, useSoundSettings, playSound } from "../../utils/sounds";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk } from "../../utils/sla";
+import { isBusinessTime, nextBusinessStart, fmtResume } from "../../utils/businessHours";
 import { fmtMinutes } from "../../utils/format";
 import { isPendingPayment } from "../../utils/payment";
 import { stageClaim } from "../../utils/claim";
@@ -132,6 +133,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
             {over > 0 && <> · <span style={{ color: PAL.red }}>{over} excedido{over !== 1 ? "s" : ""}</span></>}
             {warn > 0 && <> · <span style={{ color: PAL.amber }}>{warn} por vencer</span></>}
             {unpaid > 0 && <> · <span style={{ color: PAL.amber }}>{unpaid} pago{unpaid !== 1 ? "s" : ""} por confirmar</span></>}
+            {!isBusinessTime(now) && <> · <span style={{ color: "#7FB0F5" }}>Fuera de horario: el tiempo se reanuda {fmtResume(nextBusinessStart(now), now)}</span></>}
           </p>
         </div>
         <div className="ml-auto text-right">

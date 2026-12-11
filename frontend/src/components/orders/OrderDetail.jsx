@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChevronLeft, CheckCircle2, AlertTriangle, ClipboardList, Bell, Hourglass, PackageCheck, PauseCircle, PlayCircle } from "lucide-react";
+import { ChevronLeft, CheckCircle2, AlertTriangle, ClipboardList, Bell, Hourglass, PackageCheck, PauseCircle, PlayCircle, Moon } from "lucide-react";
 import { STAGES } from "../../constants/stages";
 import { fmtShort, fmtMinutes, fmtElapsed, shortUser, userLabel } from "../../utils/format";
 import { slaStatus } from "../../utils/sla";
@@ -11,6 +11,7 @@ import IssueActions from "./IssueActions";
 import StageForm from "./stages/StageForm";
 import StageHistoryModal from "./stages/StageHistoryModal";
 import PaymentPanel from "./PaymentPanel";
+import { fmtResume } from "../../utils/businessHours";
 import CustomerPanel from "./CustomerPanel";
 import OrderDataSummary from "./OrderDataSummary";
 import { permsFor, BILLING_ONLY_MESSAGE } from "../../utils/permissions";
@@ -141,6 +142,10 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
                       </span>
                     </div>
                     <SlaMeter sla={sla} className="h-2" />
+                    {sla.offHours && (
+                      <p className="mt-1.5 text-[12.5px] text-ink2 flex items-center gap-1.5"><Moon size={13} className="flex-none" />
+                        Fuera del horario laboral: el tiempo está detenido y se reanuda {fmtResume(sla.resumesAt, now)}.</p>
+                    )}
                   </div>
                 )}
               </div>

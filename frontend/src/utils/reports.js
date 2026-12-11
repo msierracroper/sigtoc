@@ -1,5 +1,6 @@
 import { STAGES } from "../constants/stages";
 import { effectiveStageMinutes, pausedMs } from "./sla";
+import { businessMs } from "./businessHours";
 
 const DAY = 86400000;
 
@@ -22,13 +23,13 @@ function stageLimit(o, stageId, slaSettings) { return o.sla_config?.[stageId] ??
 // Duración efectiva de una etapa completada: sin el tiempo en stand by
 function stageMinutes(st) { return effectiveStageMinutes(st, new Date(st.completedAt).getTime()); }
 
-// Flujo completo (creación → entrega) sin el tiempo total en stand by
+// Flujo completo (creación → entrega) en horario laboral, sin el tiempo total en stand by
 function flowMinutes(o) {
   const start = o.stages[1]?.startedAt, end = o.stages[4]?.completedAt;
   if (o.status !== "cerrado" || !start || !end) return null;
   const endMs = new Date(end).getTime();
   const paused = STAGES.reduce((acc, s) => acc + pausedMs(o.stages[s.id], endMs), 0);
-  return Math.max(0, endMs - new Date(start).getTime() - paused) / 60000;
+  return Math.max(0, businessMs(new Date(start).getTime(), endMs) - paused) / 60000; // solo horario laboral
 }
 
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);

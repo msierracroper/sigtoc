@@ -1,5 +1,8 @@
+import { businessMs, isBusinessTime, nextBusinessStart } from "./businessHours";
+
 // Estado de SLA de la etapa activa: "ok" | "alerta" (>=75% del límite) | "excedido" (>=100%) | "pausa" (stand by).
 // El tiempo en stand by NO cuenta: se descuenta del transcurrido de la etapa.
+// Solo cuenta el horario laboral (utils/businessHours.js): noches, domingos y festivos no suman.
 // Debe mantenerse alineado con slaState() de backend/supabase/functions/sla-push-check.
 export const ALERT_RATIO = 0.75;
 
@@ -11,19 +14,19 @@ export function activePause(order) {
   return last && !last.until ? last : null;
 }
 
-// Milisegundos en pausa de una etapa hasta `untilMs` (las pausas abiertas cuentan hasta untilMs)
+// Milisegundos laborales en pausa de una etapa hasta `untilMs` (las pausas abiertas cuentan hasta untilMs)
 export function pausedMs(stage, untilMs) {
   return (stage?.pauses || []).reduce((acc, p) => {
     const start = new Date(p.since).getTime();
     const end = p.until ? new Date(p.until).getTime() : untilMs;
-    return acc + Math.max(0, Math.min(end, untilMs) - start);
+    return acc + businessMs(start, Math.min(end, untilMs));
   }, 0);
 }
 
 // Minutos efectivos de una etapa (sin el tiempo en stand by)
 export function effectiveStageMinutes(stage, endMs) {
   const start = new Date(stage.startedAt).getTime();
-  return Math.max(0, endMs - start - pausedMs(stage, endMs)) / 60000;
+  return Math.max(0, businessMs(start, endMs) - pausedMs(stage, endMs)) / 60000;
 }
 
 export function slaStatus(order, slaSettings, now) {
@@ -40,7 +43,9 @@ export function slaStatus(order, slaSettings, now) {
   if (pause) state = "pausa";
   else if (elapsedMin >= limitMin) state = "excedido";
   else if (elapsedMin >= limitMin * ALERT_RATIO) state = "alerta";
-  return { state, paused: !!pause, pause, elapsedMs, elapsedMin, limitMin, ratio: elapsedMin / limitMin, remainingMin: limitMin - elapsedMin };
+  // Fuera del horario laboral el reloj está quieto: se indica cuándo se reanuda
+  const offHours = !pause && !isBusinessTime(now);
+  return { state, offHours, resumesAt: offHours ? nextBusinessStart(now) : null, paused: !!pause, pause, elapsedMs, elapsedMin, limitMin, ratio: elapsedMin / limitMin, remainingMin: limitMin - elapsedMin };
 }
 
 export function isAtRisk(sla) { return !!sla && (sla.state === "alerta" || sla.state === "excedido"); }
