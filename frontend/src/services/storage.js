@@ -29,6 +29,14 @@ export function uploadGuideFile(orderId, file) { return uploadOrderFile(orderId,
 // Comprobante de pago (foto o PDF)
 export function uploadPaymentProof(orderId, file) { return uploadOrderFile(orderId, "pago", file); }
 
+// Elimina un archivo del almacenamiento. La base solo deja borrar el RUT (script 20261214120000_sigtoc_delete_rut.sql).
+export async function deleteDocument(path) {
+  const { data, error } = await supabase.storage.from(PDF_BUCKET).remove([path]);
+  if (error) return { error };
+  if (!data?.length) return { error: { code: "not_allowed" } }; // sin permiso o falta el script
+  return { error: null };
+}
+
 // Abre el documento en una pestaña nueva con una URL firmada de 60 s (el bucket es privado)
 export async function openDocument(path) {
   const { data } = await supabase.storage.from(PDF_BUCKET).createSignedUrl(path, 60);

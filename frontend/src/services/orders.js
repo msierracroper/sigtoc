@@ -2,6 +2,7 @@ import { supabase } from "../lib/supabaseClient";
 import { STAGES } from "../constants/stages";
 import { nowIso, fmtMinutes, fmtCOP } from "../utils/format";
 import { describeStageChanges } from "../utils/stageDiff";
+import { deleteDocument } from "./storage";
 import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
@@ -74,7 +75,9 @@ export async function editStage(order, stageId, newData, userEmail, orderChanges
   const changes = [];
   const newCliente = stageId === 1 && orderChanges.cliente && orderChanges.cliente !== order.cliente ? orderChanges.cliente : null;
   if (newCliente) changes.push(`Cliente: “${order.cliente}” → “${newCliente}”`);
-  changes.push(...describeStageChanges(stageId, currentStage.data, newData));
+  // El RUT quitado al editar Ingreso se elimina también del almacenamiento
+  const rutRemoved = stageId === 1 && currentStage.data?.rutPath && !newData.rutPath ? currentStage.data.rutPath : null;
+  changes.push(...describeStageChanges(stageId, currentStage.data, newData).map((c) => (rutRemoved && c === "RUT: quitado" ? "RUT: quitado y eliminado del almacenamiento" : c)));
   if (!changes.length) return { error: null, unchanged: true };
   const editHistory = [
     ...(currentStage.editHistory || []),
@@ -87,7 +90,24 @@ export async function editStage(order, stageId, newData, userEmail, orderChanges
     action: `Etapa ${stageId} (${STAGES[stageId - 1].name}) editada (v${newVersion}). ${changes.join(". ")}.`,
   }];
   const { error } = await supabase.from("orders").update({ stages, audit_log, ...(newCliente ? { cliente: newCliente } : {}) }).eq("id", order.id);
-  return { error, version: newVersion };
+  let fileError = null;
+  if (!error && rutRemoved) fileError = (await deleteDocument(rutRemoved)).error;
+  return { error, version: newVersion, fileError };
+}
+
+// Quita el RUT del Ingreso en curso: lo elimina del almacenamiento y lo registra en la auditoría
+export async function removeRut(order, userEmail) {
+  const ts = nowIso();
+  const { data: fresh, error: readError } = await supabase.from("orders").select("stages, audit_log").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  const st1 = fresh.stages?.[1] || {};
+  const path = st1.draft?.rutPath || st1.data?.rutPath || `${order.id}/rut.pdf`;
+  const { error: fileError } = await deleteDocument(path);
+  if (fileError) return { error: fileError };
+  const stages = { ...fresh.stages, 1: { ...st1, ...(st1.draft ? { draft: { ...st1.draft, rutPath: null } } : {}), ...(st1.data?.rutPath ? { data: { ...st1.data, rutPath: null } } : {}) } };
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: "RUT quitado y eliminado del almacenamiento." }];
+  const { error } = await supabase.from("orders").update({ stages, audit_log }).eq("id", order.id);
+  return { error };
 }
 
 // Completa la etapa activa y arranca la siguiente (o cierra el pedido en la etapa 4)

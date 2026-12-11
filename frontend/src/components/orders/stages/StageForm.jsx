@@ -128,7 +128,7 @@ function PickupToggle({ pickup, transportadora, onSetPickup }) {
   );
 }
 
-export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, onChangeProofs, onSetPickup, onSaveDraft }) {
+export default function StageForm({ order, orderId, stageId, onFinalize, origins, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, onChangeProofs, onSetPickup, onSaveDraft, onRemoveRut }) {
   // El formulario arranca con el borrador guardado (si alguien ya había empezado esta etapa)
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
@@ -220,7 +220,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         <OriginSelect value={origen} onChange={setOrigen} origins={origins} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <PdfUploader orderId={orderId} kind="pedido" label="PDF del pedido" required uploadedPath={pdfPath} onUploaded={setPdfPath} />
-          <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath} />
+          <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath}
+            onRemove={onRemoveRut && (async () => { if (await onRemoveRut()) setRutPath(null); })}
+            removeConfirm="¿Quitar el RUT? El archivo se elimina del almacenamiento y queda registrado en la auditoría." />
         </div>
         <SwitchRow label="Es una preventa" checked={preventa} onChange={setPreventa} tone="info"
           description={preventa ? "Al finalizar Ingreso, el pedido queda en espera de mercancía: Bodega y su SLA arrancan cuando marques que llegó." : "Los productos aún no están en bodega."} />

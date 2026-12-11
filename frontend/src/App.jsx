@@ -190,11 +190,26 @@ export default function App() {
   async function handleEditStage(stageId, newData, orderChanges) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
-    const { error, unchanged, version } = await ordersApi.editStage(order, stageId, newData, session.user.email, orderChanges);
+    const { error, unchanged, version, fileError } = await ordersApi.editStage(order, stageId, newData, session.user.email, orderChanges);
     if (error) { notify(SAVE_ERROR, "error"); return false; }
     if (unchanged) { notify("No hay cambios que guardar."); return true; }
     await loadOrders();
-    notify(`${STAGES[stageId - 1].name} editada: ahora en v${version}. El cambio quedó en la auditoría.`);
+    if (fileError) notify(`${STAGES[stageId - 1].name} editada (v${version}), pero el archivo del RUT no se pudo eliminar del almacenamiento${fileError.code === "not_allowed" ? ": falta correr el script 20261214120000_sigtoc_delete_rut.sql" : ""}.`, "error");
+    else notify(`${STAGES[stageId - 1].name} editada: ahora en v${version}. El cambio quedó en la auditoría.`);
+    return true;
+  }
+
+  // Quitar el RUT del Ingreso en curso (se elimina del almacenamiento)
+  async function handleRemoveRut() {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error } = await ordersApi.removeRut(order, session.user.email);
+    if (error) {
+      notify(error.code === "not_allowed" ? "No se pudo eliminar el RUT: falta correr en Supabase el script 20261214120000_sigtoc_delete_rut.sql (o tu rol no lo permite)." : SAVE_ERROR, "error");
+      return false;
+    }
+    await loadOrders();
+    notify("RUT quitado y eliminado del almacenamiento.");
     return true;
   }
 
@@ -364,7 +379,7 @@ export default function App() {
           <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} paymentActions={paymentActions} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
-            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} />
+            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} onRemoveRut={handleRemoveRut} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}
             search={search} onSearch={setSearch} onOpen={openOrder} onNew={perms.canCreateOrders ? () => setShowNewOrder(true) : null} />

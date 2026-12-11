@@ -71,9 +71,11 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
       {stageId === 1 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <PdfUploader orderId={orderId} kind="pedido" label="PDF del pedido" uploadedPath={pdfPath} onUploaded={setPdfPath} />
-          <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath} />
+          <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath}
+            onRemove={() => setRutPath(null)} />
         </div>
       )}
+      {stageId === 1 && data?.rutPath && !rutPath && <p className="text-[12.5px] text-warn">El RUT se eliminará del almacenamiento al guardar la nueva versión.</p>}
       {stageId === 1 && <ObservationField id="observaciones-edit" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
         placeholder="Cualquier dato del pedido que el equipo deba saber" />}
       {stageId === 2 && <SerialListEditor items={items} setItems={setItems} disabled={sinSerial} />}

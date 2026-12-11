@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Upload, FileCheck2, ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { openDocument } from "../../services/storage";
 import Button, { buttonClass } from "../ui/Button";
@@ -14,7 +14,14 @@ export function FilePickButton({ accept, onFile, disabled, variant, icon: Icon, 
 }
 
 // Casilla de documento compartida por PdfUploader y GuideUploader
-export default function FileSlot({ label, required, uploadedPath, busy, error, accept, hint, onFile, onRemove }) {
+// onRemove: muestra "Quitar". Con removeConfirm (texto), pide confirmación antes de quitar.
+export default function FileSlot({ label, required, uploadedPath, busy, error, accept, hint, onFile, onRemove, removeConfirm }) {
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  async function remove() {
+    setRemoving(true);
+    try { await onRemove(); } finally { setRemoving(false); setConfirming(false); }
+  }
   return (
     <div className={`rounded-xl p-3 ${uploadedPath ? "bg-okBg/40 shadow-[inset_0_0_0_1px_#B7E4C9]" : "shadow-[inset_0_0_0_1px_#E3E3E3]"}`}>
       <div className="flex items-center gap-2.5">
@@ -31,12 +38,21 @@ export default function FileSlot({ label, required, uploadedPath, busy, error, a
           <>
             <Button size="sm" icon={ExternalLink} onClick={() => openDocument(uploadedPath)}>Ver documento</Button>
             {onFile && <FilePickButton accept={accept} onFile={onFile} disabled={busy} variant="secondary" icon={RefreshCw}>Reemplazar</FilePickButton>}
-            {onRemove && <Button size="sm" icon={Trash2} onClick={onRemove}>Quitar</Button>}
+            {onRemove && !confirming && <Button size="sm" icon={Trash2} onClick={() => (removeConfirm ? setConfirming(true) : remove())} busy={removing}>Quitar</Button>}
           </>
         ) : onFile && (
           <FilePickButton accept={accept} onFile={onFile} disabled={busy} variant="secondary" icon={Upload}>Elegir archivo</FilePickButton>
         )}
       </div>
+      {confirming && (
+        <div className="mt-2.5 rounded-lg bg-critBg/60 px-3 py-2 space-y-2">
+          <p className="text-[13px]">{removeConfirm}</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="critical" icon={Trash2} busy={removing} onClick={remove}>Quitar archivo</Button>
+            <Button size="sm" onClick={() => setConfirming(false)} disabled={removing}>Cancelar</Button>
+          </div>
+        </div>
+      )}
       {error && <p className="text-[12.5px] text-crit mt-1.5" role="alert">{error}</p>}
     </div>
   );

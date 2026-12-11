@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { uploadOrderPdf, TOO_LARGE_MESSAGE } from "../../services/storage";
 import FileSlot from "./FileSlot";
 
-export default function PdfUploader({ orderId, kind, label, required, onUploaded, uploadedPath }) {
+export default function PdfUploader({ orderId, kind, label, required, onUploaded, uploadedPath, onRemove, removeConfirm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,5 +19,5 @@ export default function PdfUploader({ orderId, kind, label, required, onUploaded
   }
 
   return <FileSlot label={label} required={required} uploadedPath={uploadedPath} busy={busy} error={error}
-    accept="application/pdf" hint="PDF" onFile={handleFile} />;
+    accept="application/pdf" hint="PDF" onFile={handleFile} onRemove={onRemove} removeConfirm={removeConfirm} />;
 }
