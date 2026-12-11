@@ -8,6 +8,7 @@ import Banner from "../ui/Banner";
 import Button from "../ui/Button";
 import { FilePickButton } from "../documents/FileSlot";
 import CatalogSelect from "./CatalogSelect";
+import ConfirmRemove from "../ui/ConfirmRemove";
 
 // Campo de pesos: solo números, se muestra con separador de miles ("1.250.000"). value = texto con dígitos.
 function MoneyInput({ id, value, onChange, disabled, placeholder = "Ej: 250.000", autoFocus, onKeyDown, onBlur, className = "" }) {
@@ -57,6 +58,7 @@ function PaymentLine({ line, onUpdate, onRemove, onConfirm, canEdit, canConfirm 
   const [amount, setAmount] = useState(String(line.amount || ""));
   const [code, setCode] = useState(line.authCode || "");
   const [busy, setBusy] = useState(null); // "save" | "remove" | "confirm"
+  const [askRemove, setAskRemove] = useState(false);
 
   function startEdit() { setAmount(String(line.amount || "")); setCode(line.authCode || ""); setEditing(true); }
   async function run(kind, fn) { setBusy(kind); const ok = await fn(); setBusy(null); return ok; }
@@ -111,10 +113,14 @@ function PaymentLine({ line, onUpdate, onRemove, onConfirm, canEdit, canConfirm 
         {canEdit && (
           <div className="flex gap-1 flex-none">
             <Button size="sm" iconOnly icon={Pencil} onClick={startEdit} aria-label={`Corregir pago por ${line.method}`} />
-            <Button size="sm" iconOnly icon={Trash2} busy={busy === "remove"} onClick={() => run("remove", () => onRemove(line.id))} aria-label={`Quitar pago por ${line.method}`} />
+            <Button size="sm" iconOnly icon={Trash2} busy={busy === "remove"} onClick={() => setAskRemove(true)} aria-label={`Quitar pago por ${line.method}`} />
           </div>
         )}
       </div>
+      {askRemove && (
+        <ConfirmRemove className="mt-2" message={`¿Quitar el pago por ${line.method}${noAmount ? "" : ` de ${fmtCOP(line.amount)}`}? Queda registrado en la auditoría.`}
+          busy={busy === "remove"} onConfirm={async () => { await run("remove", () => onRemove(line.id)); setAskRemove(false); }} onCancel={() => setAskRemove(false)} />
+      )}
       {line.requiresConfirmation && (pending ? (
         <div className="mt-2 rounded-lg bg-warnBg/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[13px]"><b className="font-semibold">Sin confirmar.</b> No se puede facturar hasta verificar que el dinero llegó.</span>
@@ -178,6 +184,7 @@ function ProofsList({ order, onChangeProofs, readOnly }) {
   const [uploading, setUploading] = useState(""); // "2 de 3" mientras sube
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(null);
+  const [askRemove, setAskRemove] = useState(null); // path
 
   async function handleFiles(e) {
     const files = [...(e.target.files || [])];
@@ -214,14 +221,18 @@ function ProofsList({ order, onChangeProofs, readOnly }) {
       {proofs.length > 0 && (
         <ul className="mt-2 divide-y divide-line2">
           {proofs.map((p, i) => (
-            <li key={p.path} className="py-2 flex items-center gap-2">
+            <li key={p.path} className="py-2">
+              <div className="flex items-center gap-2">
               <FileCheck2 size={16} className="text-ok flex-none" />
               <div className="min-w-0 flex-1">
                 <p className="text-[13.5px] truncate" title={p.name || undefined}>{p.name || `Comprobante ${i + 1}`}</p>
                 {(p.by || p.at) && <p className="text-[12px] text-ink2 num truncate">{[p.by && shortUser(p.by), p.at && fmtShort(p.at)].filter(Boolean).join(" · ")}</p>}
               </div>
               <Button size="sm" icon={ExternalLink} onClick={() => openDocument(p.path)} aria-label={`Ver ${p.name || `comprobante ${i + 1}`}`}>Ver</Button>
-              {!readOnly && <Button size="sm" iconOnly icon={Trash2} busy={removing === p.path} onClick={() => remove(p)} aria-label={`Quitar ${p.name || `comprobante ${i + 1}`}`} />}
+              {!readOnly && <Button size="sm" iconOnly icon={Trash2} busy={removing === p.path} onClick={() => setAskRemove(p.path)} aria-label={`Quitar ${p.name || `comprobante ${i + 1}`}`} />}
+              </div>
+              {askRemove === p.path && <ConfirmRemove className="mt-2" message={`¿Quitar el comprobante “${p.name || `Comprobante ${i + 1}`}”? Queda registrado en la auditoría.`}
+                busy={removing === p.path} onConfirm={async () => { await remove(p); setAskRemove(null); }} onCancel={() => setAskRemove(null)} />}
             </li>
           ))}
         </ul>

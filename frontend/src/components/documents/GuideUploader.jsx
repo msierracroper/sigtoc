@@ -18,5 +18,6 @@ export default function GuideUploader({ orderId, label, required, onUploaded, up
   }
 
   return <FileSlot label={label} required={required} uploadedPath={uploadedPath} busy={busy} error={error}
-    accept="application/pdf,image/*" hint="Foto o PDF" onFile={handleFile} onRemove={() => onUploaded(null)} />;
+    accept="application/pdf,image/*" hint="Foto o PDF" onFile={handleFile} onRemove={() => onUploaded(null)}
+    removeConfirm="¿Quitar el archivo de la guía? Tendrás que volver a subirlo para cerrar el pedido." />;
 }

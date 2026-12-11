@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Upload, FileCheck2, ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { openDocument } from "../../services/storage";
+import ConfirmRemove from "../ui/ConfirmRemove";
 import Button, { buttonClass } from "../ui/Button";
 
 // Botón que abre el selector de archivos (label + input oculto, accesible con teclado)
@@ -14,7 +15,7 @@ export function FilePickButton({ accept, onFile, disabled, variant, icon: Icon, 
 }
 
 // Casilla de documento compartida por PdfUploader y GuideUploader
-// onRemove: muestra "Quitar". Con removeConfirm (texto), pide confirmación antes de quitar.
+// onRemove: muestra "Quitar" y siempre pide confirmación antes (removeConfirm = texto de la pregunta).
 export default function FileSlot({ label, required, uploadedPath, busy, error, accept, hint, onFile, onRemove, removeConfirm }) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -38,21 +39,14 @@ export default function FileSlot({ label, required, uploadedPath, busy, error, a
           <>
             <Button size="sm" icon={ExternalLink} onClick={() => openDocument(uploadedPath)}>Ver documento</Button>
             {onFile && <FilePickButton accept={accept} onFile={onFile} disabled={busy} variant="secondary" icon={RefreshCw}>Reemplazar</FilePickButton>}
-            {onRemove && !confirming && <Button size="sm" icon={Trash2} onClick={() => (removeConfirm ? setConfirming(true) : remove())} busy={removing}>Quitar</Button>}
+            {onRemove && !confirming && <Button size="sm" icon={Trash2} onClick={() => setConfirming(true)} busy={removing}>Quitar</Button>}
           </>
         ) : onFile && (
           <FilePickButton accept={accept} onFile={onFile} disabled={busy} variant="secondary" icon={Upload}>Elegir archivo</FilePickButton>
         )}
       </div>
-      {confirming && (
-        <div className="mt-2.5 rounded-lg bg-critBg/60 px-3 py-2 space-y-2">
-          <p className="text-[13px]">{removeConfirm}</p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="critical" icon={Trash2} busy={removing} onClick={remove}>Quitar archivo</Button>
-            <Button size="sm" onClick={() => setConfirming(false)} disabled={removing}>Cancelar</Button>
-          </div>
-        </div>
-      )}
+      {confirming && <ConfirmRemove className="mt-2.5" message={removeConfirm || `¿Quitar ${label}?`} confirmLabel="Quitar archivo"
+        busy={removing} onConfirm={remove} onCancel={() => setConfirming(false)} />}
       {error && <p className="text-[12.5px] text-crit mt-1.5" role="alert">{error}</p>}
     </div>
   );

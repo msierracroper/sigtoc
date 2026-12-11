@@ -73,9 +73,11 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
       {stageId === 1 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <MultiPdfUploader orderId={orderId} required files={pdfFiles} onChange={setPdfFiles} currentUser={currentUser}
-            onRemove={(f) => setPdfFiles((list) => list.filter((x) => x.path !== f.path))} />
+            onRemove={(f) => setPdfFiles((list) => list.filter((x) => x.path !== f.path))}
+            removeConfirm="¿Quitar este PDF? Se eliminará del almacenamiento cuando guardes la nueva versión." />
           <PdfUploader orderId={orderId} kind="rut" label="RUT (opcional)" uploadedPath={rutPath} onUploaded={setRutPath}
-            onRemove={() => setRutPath(null)} />
+            onRemove={() => setRutPath(null)}
+            removeConfirm="¿Quitar el RUT? Se eliminará del almacenamiento cuando guardes la nueva versión." />
         </div>
       )}
       {stageId === 1 && data?.rutPath && !rutPath && <p className="text-[12.5px] text-warn">El RUT se eliminará del almacenamiento al guardar la nueva versión.</p>}

@@ -5,10 +5,11 @@ import { pdfName } from "../../utils/orderFiles";
 import { fmtShort, shortUser } from "../../utils/format";
 import Button from "../ui/Button";
 import { FilePickButton } from "./FileSlot";
+import ConfirmRemove from "../ui/ConfirmRemove";
 
 // PDF del pedido: uno o varios archivos. Se pueden elegir varios a la vez.
 // files = [{ path, name, at, by }]; onChange(nuevaLista) al agregar; onRemove(file) al quitar
-// (con removeConfirm, pide confirmación antes).
+// (siempre pide confirmación antes; removeConfirm = texto de la pregunta).
 export default function MultiPdfUploader({ orderId, label = "PDF del pedido", required, files, onChange, onRemove, removeConfirm, currentUser }) {
   const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
@@ -65,18 +66,11 @@ export default function MultiPdfUploader({ orderId, label = "PDF del pedido", re
                 <Button size="sm" icon={ExternalLink} onClick={() => openDocument(f.path)} aria-label={`Ver ${pdfName(f, i)}`}>Ver</Button>
                 {onRemove && confirming !== f.path && (
                   <Button size="sm" iconOnly icon={Trash2} busy={removing === f.path} aria-label={`Quitar ${pdfName(f, i)}`}
-                    onClick={() => (removeConfirm ? setConfirming(f.path) : remove(f))} />
+                    onClick={() => setConfirming(f.path)} />
                 )}
               </div>
-              {confirming === f.path && (
-                <div className="mt-2 rounded-lg bg-critBg/60 px-3 py-2 space-y-2">
-                  <p className="text-[13px]">{removeConfirm}</p>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="critical" icon={Trash2} busy={removing === f.path} onClick={() => remove(f)}>Quitar archivo</Button>
-                    <Button size="sm" onClick={() => setConfirming(null)} disabled={!!removing}>Cancelar</Button>
-                  </div>
-                </div>
-              )}
+              {confirming === f.path && <ConfirmRemove className="mt-2" message={removeConfirm || `¿Quitar “${pdfName(f, i)}”?`} confirmLabel="Quitar archivo"
+                busy={removing === f.path} onConfirm={() => remove(f)} onCancel={() => setConfirming(null)} />}
             </li>
           ))}
         </ul>
