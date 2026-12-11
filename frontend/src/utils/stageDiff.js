@@ -54,3 +54,78 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
   }
   return out;
 }
+
+// ---------- Etapa en curso (borrador) ----------
+// Cambios puntuales mientras se captura la etapa, para la auditoría: seriales agregados/quitados,
+// archivos, selecciones e interruptores. El texto libre (observaciones, factura, número de guía, flete)
+// no se registra letra por letra: queda completo en la auditoría al finalizar la etapa.
+
+// En Bodega, la última fila es la que se está escribiendo (o la fila vacía que deja el lector):
+// cuenta cuando se pasa a la siguiente o al finalizar.
+function settledItems(draft) {
+  const rows = draft?.items || [];
+  return cleanItemsOf(rows.slice(0, -1)).map(itemLabel);
+}
+function cleanItemsOf(rows) {
+  return rows.map((i) => ({ ref: (i.ref || "").trim(), serial: (i.serial || "").trim() })).filter((i) => i.serial);
+}
+
+export function describeDraftChanges(stageId, before = {}, after = {}) {
+  const out = [];
+  before = before || {};
+  after = after || {};
+  if (stageId === 1) {
+    if ((before.origen || "") !== (after.origen || "") && after.origen) out.push(`origen de la venta: ${after.origen}`);
+    if (!!before.preventa !== !!after.preventa) out.push(after.preventa ? "marcado como preventa" : "ya no es preventa");
+    file(out, "PDF del pedido", before.pdfPath, after.pdfPath);
+    file(out, "RUT", before.rutPath, after.rutPath);
+  } else if (stageId === 2) {
+    const prev = settledItems(before), next = settledItems(after);
+    const added = next.filter((x) => !prev.includes(x));
+    const removed = prev.filter((x) => !next.includes(x));
+    if (added.length) out.push(`${added.length > 1 ? "seriales agregados" : "serial agregado"}: ${added.join(", ")}`);
+    if (removed.length) out.push(`${removed.length > 1 ? "seriales quitados" : "serial quitado"}: ${removed.join(", ")}`);
+    if (!!before.sinSerial !== !!after.sinSerial) out.push(after.sinSerial ? "marcado como pedido sin seriales" : "ya no está marcado como pedido sin seriales");
+  } else if (stageId === 4) {
+    const bm = before.modoEntrega || "guia", am = after.modoEntrega || "guia";
+    if (bm !== am) out.push(`modo de entrega: ${deliveryLabel(am)}`);
+    if ((before.transportadora || "") !== (after.transportadora || "") && after.transportadora) out.push(`transportadora: ${after.transportadora}`);
+    file(out, "archivo de guía", before.guiaFilePath, after.guiaFilePath);
+    const dest = (d) => (d?.dptoCod && d?.mpioCod && d.mpioCod !== "otro" ? destinationText(d) : "");
+    if (dest(before.destino) !== dest(after.destino) && dest(after.destino)) out.push(`destino: ${dest(after.destino)}`);
+    if (!!before.contraentrega !== !!after.contraentrega) out.push(after.contraentrega ? "marcado pago contra entrega" : "desmarcado pago contra entrega");
+  }
+  return out;
+}
+
+// ---------- Etapa finalizada ----------
+// Todo lo que quedó registrado al finalizar la etapa, para la auditoría.
+export function describeStageData(stageId, d = {}) {
+  d = d || {};
+  const out = [];
+  const text = (v) => `“${String(v).trim()}”`;
+  if (stageId === 1) {
+    if (d.origen) out.push(`Origen: ${d.origen}`);
+    if (d.preventa) out.push("Preventa");
+    out.push(d.pdfPath ? "PDF del pedido adjunto" : "Sin PDF del pedido");
+    out.push(d.rutPath ? "RUT adjunto" : "Sin RUT");
+    if (d.observaciones) out.push(`Observaciones: ${text(d.observaciones)}`);
+  } else if (stageId === 2) {
+    const items = itemsFromData(d).map(itemLabel);
+    out.push(isNoSerial(d) || !items.length ? "Pedido sin seriales" : `Artículos (${items.length}): ${items.join(", ")}`);
+  } else if (stageId === 3) {
+    if (d.factura) out.push(`Factura: ${d.factura}`);
+  } else if (stageId === 4) {
+    out.push(`Modo de entrega: ${deliveryLabel(d.modo)}`);
+    if ((d.modo || "guia") === "guia") {
+      if (d.transportadora) out.push(`Transportadora: ${d.transportadora}`);
+      if (d.guiaNumero) out.push(`Guía: ${d.guiaNumero}`);
+      out.push(d.guiaFilePath ? "Archivo de guía adjunto" : "Sin archivo de guía");
+      if (d.destino) out.push(`Destino: ${destinationText(d.destino)}`);
+      if (d.flete !== null && d.flete !== undefined && d.flete !== "") out.push(`Flete: ${fmtCOP(d.flete)}`);
+      out.push(`Pago contra entrega: ${d.contraentrega ? "sí" : "no"}`);
+    }
+    if (d.observacion) out.push(`Observación: ${text(d.observacion)}`);
+  }
+  return out;
+}

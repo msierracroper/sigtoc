@@ -255,8 +255,8 @@ export default function App() {
   async function handleSaveDraft(orderId, stageId, draft) {
     const order = ordersRef.current.find((o) => o.id === orderId);
     if (!order || order.status !== "abierto" || order.current_stage !== stageId) return { error: null };
-    const { error, stages } = await ordersApi.saveStageDraft(order, stageId, draft);
-    if (!error) setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, stages } : o)));
+    const { error, stages, audit_log } = await ordersApi.saveStageDraft(order, stageId, draft, session.user.email);
+    if (!error) setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, stages, ...(audit_log ? { audit_log } : {}) } : o)));
     return { error };
   }
 

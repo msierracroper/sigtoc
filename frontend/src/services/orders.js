@@ -1,7 +1,7 @@
 import { supabase } from "../lib/supabaseClient";
 import { STAGES } from "../constants/stages";
 import { nowIso, fmtMinutes, fmtCOP } from "../utils/format";
-import { describeStageChanges } from "../utils/stageDiff";
+import { describeStageChanges, describeDraftChanges, describeStageData } from "../utils/stageDiff";
 import { deleteDocument } from "./storage";
 import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
@@ -130,7 +130,8 @@ export async function finalizeStage(order, stageId, data, userEmail) {
     3: `Pedido ${order.id} facturado. Factura N.º ${data.factura}.`,
     4: `Pedido ${order.id} entregado. Proceso cerrado y auditado.`,
   };
-  audit_log.push({ ts, user: userEmail, action: `Etapa ${stageId} (${STAGES[stageId - 1].name}) finalizada.` + (stageId === 1 && data.origen ? ` Origen: ${data.origen}.` : "") });
+  const details = describeStageData(stageId, data);
+  audit_log.push({ ts, user: userEmail, action: `Etapa ${stageId} (${STAGES[stageId - 1].name}) finalizada.` + (details.length ? ` ${details.join(". ")}.` : "") });
   whatsapp_log.push({ ts, text: messages[stageId] });
 
   if (holdForPreorder) {
@@ -151,8 +152,9 @@ export async function finalizeStage(order, stageId, data, userEmail) {
   return { error };
 }
 
-// Borrador de la etapa activa: lo que se lleva capturado antes de "Finalizar" (se guarda solo,
-// sin auditoría; la auditoría registra la finalización). Vive en stages[n].draft.
+// Borrador de la etapa activa: lo que se lleva capturado antes de "Finalizar" (se guarda solo).
+// Vive en stages[n].draft. Los cambios puntuales (seriales, archivos, selecciones) quedan en la auditoría
+// al guardarse; el texto libre queda completo al finalizar la etapa.
 // Tomar (take = true) o liberar el pedido en su etapa actual. Lo decide la base, con la fila bloqueada.
 // takenBy: quién lo tiene, si otro lo tomó primero (o si no se puede liberar porque es de otro).
 export async function claimOrder(orderId, take) {
@@ -163,10 +165,21 @@ export async function claimOrder(orderId, take) {
   return { error, takenBy: m ? m[1] : null, notInstalled: /PGRST202|claim_order/.test(msg) && !m && !/NOT_OPEN|NOT_FOUND/.test(msg) };
 }
 
-export async function saveStageDraft(order, stageId, draft) {
-  const stages = { ...order.stages, [stageId]: { ...order.stages[stageId], draft: { ...draft, savedAt: nowIso() } } };
-  const { error } = await supabase.from("orders").update({ stages }).eq("id", order.id);
-  return { error, stages };
+export async function saveStageDraft(order, stageId, draft, userEmail) {
+  const ts = nowIso();
+  const stages = { ...order.stages, [stageId]: { ...order.stages[stageId], draft: { ...draft, savedAt: ts } } };
+  const changes = userEmail ? describeDraftChanges(stageId, order.stages[stageId]?.draft, draft) : [];
+  if (!changes.length) {
+    const { error } = await supabase.from("orders").update({ stages }).eq("id", order.id);
+    return { error, stages };
+  }
+  // Hay algo para la auditoría: se parte de la auditoría guardada más reciente (otros pueden estar escribiendo)
+  const { data: fresh, error: readError } = await supabase.from("orders").select("audit_log").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  const text = changes.join("; ");
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: `${STAGES[stageId - 1].name} (en curso): ${text.charAt(0).toUpperCase()}${text.slice(1)}.` }];
+  const { error } = await supabase.from("orders").update({ stages, audit_log }).eq("id", order.id);
+  return { error, stages, audit_log };
 }
 
 // Despacho: la transportadora ya recogió el pedido pero la guía llega después (el SLA sigue contando).
