@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, CheckCircle2, AlertTriangle, ClipboardList, Bell, Hourglass, PackageCheck, PauseCircle, PlayCircle, Moon } from "lucide-react";
 import { STAGES } from "../../constants/stages";
-import { fmtShort, fmtMinutes, fmtElapsed, shortUser, userLabel } from "../../utils/format";
+import { fmtShort, fmtMinutes, fmtElapsed, shortUser, userLabel, fmtCOP } from "../../utils/format";
 import { slaStatus } from "../../utils/sla";
 import { OrderStatusBadge } from "../ui/Badge";
 import Button from "../ui/Button";
@@ -12,6 +12,7 @@ import StageForm from "./stages/StageForm";
 import StageHistoryModal from "./stages/StageHistoryModal";
 import PaymentPanel from "./PaymentPanel";
 import { fmtResume } from "../../utils/businessHours";
+import { separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import CustomerPanel from "./CustomerPanel";
 import OrderDataSummary from "./OrderDataSummary";
 import { permsFor, BILLING_ONLY_MESSAGE } from "../../utils/permissions";
@@ -22,13 +23,21 @@ function StandByCard({ order, sla, onResume, canResume = true }) {
   const [busy, setBusy] = useState(false);
   const p = sla.pause;
   const preorder = p.kind === "preventa";
+  const separadoWait = p.kind === "separado";
+  const sep = separadoWait ? separadoInfo(order) : null;
+  const allowResume = canResume && (!separadoWait || sep?.paid);
   return (
     <div className="p-5 sm:p-6">
       <div className="flex items-start gap-3">
-        <span className="w-10 h-10 rounded-xl bg-infoBg text-info grid place-items-center flex-none">{preorder ? <Hourglass size={20} /> : <PauseCircle size={20} />}</span>
+        <span className="w-10 h-10 rounded-xl bg-infoBg text-info grid place-items-center flex-none">{preorder || separadoWait ? <Hourglass size={20} /> : <PauseCircle size={20} />}</span>
         <div className="min-w-0">
-          <h2 className="text-[16px] font-semibold">{preorder ? "Preventa en espera de mercancía" : "Pedido en stand by"}</h2>
-          <p className="mt-1"><span className="text-ink2">Motivo: </span>{p.reason}</p>
+          <h2 className="text-[16px] font-semibold">{preorder ? "Preventa en espera de mercancía" : separadoWait ? "Separado: esperando que el cliente termine de pagar" : "Pedido en stand by"}</h2>
+          {separadoWait ? (
+            <p className="mt-1 num">Abonado <b className="font-semibold">{fmtCOP(sep?.abonado)}</b> de {fmtCOP(sep?.total)} · <b className="font-semibold text-warn">saldo {fmtCOP(sep?.saldo)}</b>
+              {sep?.limite && <span className={`block text-[13px] mt-0.5 ${sep.overdue ? "text-crit font-semibold" : "text-ink2"}`}>Fecha límite {fmtYmd(sep.limite)} ({deadlineText(sep)})</span>}
+              {sep?.pendingConfirmation && <span className="block text-[13px] mt-0.5 text-warn">Hay un abono por transferencia sin confirmar.</span>}
+            </p>
+          ) : <p className="mt-1"><span className="text-ink2">Motivo: </span>{p.reason}</p>}
           <p className="text-[12.5px] text-ink2 mt-1.5 num">Desde {fmtShort(p.since)} por {shortUser(p.by)} · etapa {order.current_stage} ({STAGES[order.current_stage - 1].short})</p>
           <p className="text-[12.5px] text-ink2 mt-0.5 num">SLA congelado en {fmtElapsed(sla.elapsedMin)} de {sla.limitMin} min</p>
         </div>
@@ -36,7 +45,10 @@ function StandByCard({ order, sla, onResume, canResume = true }) {
       <div className="mt-5 pt-5 border-t border-line2">
         <OrderDataSummary order={order} />
       </div>
-      {canResume && <div className="mt-5 sticky bottom-0 -mx-5 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-surface border-t border-line2 sm:static sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
+      {separadoWait && !sep?.paid && (
+        <p className="mt-5 text-[13px] text-ink2">Registra cada abono en el panel de <b className="font-semibold text-ink">Pago</b>. Cuando el valor quede completo y confirmado, el pedido sale solo de este estado y pasa a Despacho.</p>
+      )}
+      {allowResume && <div className="mt-5 sticky bottom-0 -mx-5 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-surface border-t border-line2 sm:static sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
         <Button variant="primary" size="lg" icon={preorder ? PackageCheck : PlayCircle} busy={busy} className="w-full sm:w-auto"
           onClick={async () => { setBusy(true); await onResume(); setBusy(false); }}>
           {preorder ? "Llegó la mercancía · reanudar" : "Reanudar pedido"}

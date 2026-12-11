@@ -18,6 +18,7 @@ import { AlertCircle } from "lucide-react";
 export default function StageEditForm({ orderId, stageId, data, cliente: clienteActual, onSave, onCancel, busy, origins, carriers, currentUser }) {
   const [cliente, setCliente] = useState(clienteActual || "");
   const [observaciones, setObservaciones] = useState(data?.observaciones || "");
+  const [separadoLimite, setSeparadoLimite] = useState(data?.separadoLimite || "");
   const [sinSerial, setSinSerial] = useState(() => stageId === 2 && isNoSerial(data));
   const [transportadora, setTransportadora] = useState(data?.transportadora || "");
   const [origen, setOrigen] = useState(data?.origen || "");
@@ -35,7 +36,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
 
   function save() {
     if (missing) return;
-    if (stageId === 1) onSave({ ...data, ...pdfData(pdfFiles), rutPath, origen: origen || null, observaciones: observaciones.trim() || null }, { cliente: cliente.trim() });
+    if (stageId === 1) onSave({ ...data, ...pdfData(pdfFiles), rutPath, origen: origen || null, observaciones: observaciones.trim() || null, ...(data?.separado ? { separadoLimite } : {}) }, { cliente: cliente.trim() });
     else if (stageId === 2) {
       onSave(stageDataFromItems(items, sinSerial));
     }
@@ -53,7 +54,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
   const guia = modo === "guia";
   const hasItem = items.some((i) => i.serial.trim());
   const incompleteRow = firstIncompleteRow(items);
-  const missing = stageId === 1 ? (!cliente.trim() ? "Escribe el nombre del cliente." : !origen ? "Selecciona el origen de la venta." : !pdfFiles.length ? "El PDF del pedido es obligatorio." : null)
+  const missing = stageId === 1 ? (!cliente.trim() ? "Escribe el nombre del cliente." : data?.separado && !separadoLimite ? "Pon la fecha límite del separado." : !origen ? "Selecciona el origen de la venta." : !pdfFiles.length ? "El PDF del pedido es obligatorio." : null)
     : stageId === 2 ? (sinSerial ? null : incompleteRow ? `Completa la referencia y el serial de la fila ${incompleteRow}.` : !hasItem ? "Registra al menos un artículo, o marca que el pedido no lleva seriales." : null)
     : stageId === 3 ? (!factura.trim() ? "Escribe el número de factura." : null)
     : guia ? (!transportadora ? "Selecciona la transportadora." : !guiaFilePath ? "La foto o PDF de la guía es obligatoria."
@@ -70,6 +71,13 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
       )}
       {stageId === 1 && <OriginSelect value={origen} onChange={setOrigen} origins={origins} />}
       {stageId === 1 && data?.preventa && <p className="text-[12.5px] text-ink2">Pedido de preventa (no se puede cambiar después de finalizar Ingreso).</p>}
+      {stageId === 1 && data?.separado && (
+        <div>
+          <label className="label" htmlFor="separado-limite-edit">Fecha límite del separado <span className="text-crit">*</span></label>
+          <input id="separado-limite-edit" type="date" value={separadoLimite} onChange={(e) => setSeparadoLimite(e.target.value)} className="field sm:w-56 num" />
+          <p className="text-[12.5px] text-ink2 mt-1.5">Si el cliente pide más plazo, cámbiala aquí; el cambio queda en la auditoría.</p>
+        </div>
+      )}
       {stageId === 1 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <MultiPdfUploader orderId={orderId} required files={pdfFiles} onChange={setPdfFiles} currentUser={currentUser}

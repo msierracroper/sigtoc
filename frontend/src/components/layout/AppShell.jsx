@@ -3,12 +3,14 @@ import { Layers, BarChart3, Clock3, Bell, BellOff, Search, Menu, X, LogOut, Moni
 import AlertBell from "./AlertBell";
 import SoundMenu from "./SoundMenu";
 import { isPendingPayment } from "../../utils/payment";
+import { isSeparado, separadoInfo } from "../../utils/separado";
 
 export const ORDER_VIEWS = [
   { id: "todos", label: "Todos" },
   { id: "riesgo", label: "En riesgo" },
   { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pagos por confirmar" }, // solo aparece si hay alguno
+  { id: "separados", label: "Separados" }, // solo aparece si hay alguno
 ];
 
 function NavItem({ icon: Icon, label, active, onClick, count }) {
@@ -45,15 +47,18 @@ export default function AppShell({
   function go(p, view) { onNavigate(p, view); setDrawer(false); }
   const initials = (email || "?").slice(0, 2).toUpperCase();
   const pendingPayments = (orders || []).filter(isPendingPayment).length;
+  const openSeparados = (orders || []).filter((o) => o.status === "abierto" && isSeparado(o));
+  const separadosLate = openSeparados.filter((o) => { const s = separadoInfo(o, now); return s.overdue || s.dueSoon; }).length;
 
   const sidebar = (
     <nav className="flex flex-col gap-0.5 h-full p-2.5" aria-label="Principal">
       <NavItem icon={Layers} label="Pedidos" active={page === "orders"} onClick={() => go("orders", "todos")} count={alertsCount} />
-      {ORDER_VIEWS.filter((v) => v.id !== "pagos" || pendingPayments > 0).map((v) => (
+      {ORDER_VIEWS.filter((v) => (v.id !== "pagos" || pendingPayments > 0) && (v.id !== "separados" || openSeparados.length > 0)).map((v) => (
         <button key={v.id} onClick={() => go("orders", v.id)}
           className={`h-9 sm:h-7 pl-9 pr-2.5 rounded-lg flex items-center text-left text-[14px] sm:text-[13px] ${page === "orders" && ordersView === v.id ? "text-ink font-semibold" : "text-ink2 hover:text-ink"}`}>
           {v.label}
           {v.id === "pagos" && <span className="ml-auto text-[12px] font-semibold text-warn bg-warnBg rounded-md px-1.5 num">{pendingPayments}</span>}
+          {v.id === "separados" && <span className={`ml-auto text-[12px] font-semibold rounded-md px-1.5 num ${separadosLate ? "text-crit bg-critBg" : "text-ink2 bg-surface"}`} title={separadosLate ? `${separadosLate} vencido(s) o por vencer` : undefined}>{openSeparados.length}</span>}
         </button>
       ))}
       <NavItem icon={MonitorPlay} label="Tablero para TV" onClick={() => { window.open("/tablero", "_blank", "noopener"); setDrawer(false); }} />

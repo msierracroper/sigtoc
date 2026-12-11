@@ -5,6 +5,7 @@ import { itemsFromData } from "../../../utils/items";
 import { fmtShort, shortUser, fmtCOP } from "../../../utils/format";
 import { destinationText } from "./DestinationFields";
 import { deliveryLabel } from "../../../constants/delivery";
+import { fmtYmd } from "../../../utils/separado";
 
 export default function StageDataView({ stageId, data }) {
   if (!data || Object.keys(data).length === 0) return <p className="text-ink2">Sin datos.</p>;
@@ -13,6 +14,7 @@ export default function StageDataView({ stageId, data }) {
       <div>
         <p className="py-1.5"><span className="text-ink2">Origen de la venta: </span>{data.origen || "—"}</p>
         {data.preventa && <p className="py-1.5"><span className="text-ink2">Tipo: </span>Preventa</p>}
+        {data.separado && <p className="py-1.5"><span className="text-ink2">Separado · fecha límite: </span>{fmtYmd(data.separadoLimite)}</p>}
         {orderPdfs(data).length === 0 ? <DocLink label="PDF del pedido" path={null} />
           : orderPdfs(data).map((f, i, all) => <DocLink key={f.path} label={pdfName(f, all.length > 1 ? i : undefined)} path={f.path} />)}
         <DocLink label="RUT" path={data.rutPath} emptyText="No adjuntado" />

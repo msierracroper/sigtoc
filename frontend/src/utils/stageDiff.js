@@ -41,6 +41,7 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
     pdfList(out, before, after, " y eliminado del almacenamiento");
     file(out, "RUT", before.rutPath, after.rutPath);
     field(out, "Observaciones", before.observaciones, after.observaciones);
+    field(out, "Fecha límite del separado", before.separadoLimite, after.separadoLimite);
   } else if (stageId === 2) {
     const prev = itemsFromData(before).map(itemLabel);
     const next = itemsFromData(after).map(itemLabel);
@@ -87,6 +88,8 @@ export function describeDraftChanges(stageId, before = {}, after = {}) {
   if (stageId === 1) {
     if ((before.origen || "") !== (after.origen || "") && after.origen) out.push(`origen de la venta: ${after.origen}`);
     if (!!before.preventa !== !!after.preventa) out.push(after.preventa ? "marcado como preventa" : "ya no es preventa");
+    if (!!before.separado !== !!after.separado) out.push(after.separado ? "marcado como separado" : "ya no es separado");
+    if (after.separado && (before.separadoLimite || "") !== (after.separadoLimite || "") && after.separadoLimite) out.push(`fecha límite del separado: ${after.separadoLimite}`);
     pdfList(out, before, after);
     file(out, "RUT", before.rutPath, after.rutPath);
   } else if (stageId === 2) {
@@ -117,6 +120,7 @@ export function describeStageData(stageId, d = {}) {
   if (stageId === 1) {
     if (d.origen) out.push(`Origen: ${d.origen}`);
     if (d.preventa) out.push("Preventa");
+    if (d.separado) out.push(`Separado con fecha límite ${d.separadoLimite || "—"}`);
     const pdfs = orderPdfs(d);
     out.push(pdfs.length ? `PDF del pedido (${pdfs.length}): ${pdfs.map((f, i) => pdfName(f, i)).join(", ")}` : "Sin PDF del pedido");
     out.push(d.rutPath ? "RUT adjunto" : "Sin RUT");

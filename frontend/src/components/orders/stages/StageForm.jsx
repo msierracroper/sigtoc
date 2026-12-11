@@ -8,6 +8,8 @@ import PdfUploader from "../../documents/PdfUploader";
 import MultiPdfUploader from "../../documents/MultiPdfUploader";
 import { orderPdfs, pdfData } from "../../../utils/orderFiles";
 import { CUSTOMER_PENDING_MESSAGE } from "../../../utils/customers";
+import { isSeparado, separadoInfo, todayCO, SEPARADO_UNPAID_MESSAGE } from "../../../utils/separado";
+import { paymentSummary } from "../../../utils/payment";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import SwitchRow from "../../ui/SwitchRow";
@@ -136,6 +138,8 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const d = order?.stages?.[stageId]?.draft || {};
   const [origen, setOrigen] = useState(d.origen ?? "");
   const [preventa, setPreventa] = useState(!!d.preventa);
+  const [separado, setSeparado] = useState(!!d.separado);
+  const [separadoLimite, setSeparadoLimite] = useState(d.separadoLimite ?? "");
   const [pdfFiles, setPdfFiles] = useState(() => orderPdfs(d));
   const [rutPath, setRutPath] = useState(d.rutPath ?? null);
   const [observaciones, setObservaciones] = useState(d.observaciones ?? "");
@@ -155,7 +159,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [savedAt, setSavedAt] = useState(d.savedAt ?? null);
 
   // ---- guardado automático ----
-  const draft = stageId === 1 ? { origen, preventa, ...pdfData(pdfFiles), rutPath, observaciones }
+  const draft = stageId === 1 ? { origen, preventa, separado, separadoLimite: separado ? separadoLimite : "", ...pdfData(pdfFiles), rutPath, observaciones }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
     : { modoEntrega, transportadora, guiaNumero, guiaFilePath, observacion, destino, flete, contraentrega };
@@ -231,18 +235,31 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         </div>
         <SwitchRow label="Es una preventa" checked={preventa} onChange={setPreventa} tone="info"
           description={preventa ? "Al finalizar Ingreso, el pedido queda en espera de mercancía: Bodega y su SLA arrancan cuando marques que llegó." : "Los productos aún no están en bodega."} />
+        <SwitchRow label="Es un separado (el cliente paga con abonos)" checked={separado} tone="info"
+          onChange={(v) => { setSeparado(v); if (v && !separadoLimite) setSeparadoLimite(todayCO(Date.now() + 30 * 86400000)); }}
+          description={separado ? "Avanza hasta Facturación; después espera en stand by (sin contar SLA) hasta que el cliente termine de pagar. Escribe el valor del pedido y registra cada abono en el panel de Pago." : "El cliente separa el producto y lo va pagando por partes."} />
+        {separado && (
+          <div>
+            <label className="label" htmlFor="separado-limite">Fecha límite para terminar de pagar <span className="text-crit">*</span></label>
+            <input id="separado-limite" type="date" value={separadoLimite} min={todayCO()} onChange={(e) => setSeparadoLimite(e.target.value)} className="field sm:w-56 num" />
+            <p className="text-[12.5px] text-ink2 mt-1.5">El sistema avisa cuando esté por vencer o vencida.</p>
+          </div>
+        )}
         {order && paymentActions && (
           <div className="pt-4 border-t border-line2">
-            <PaymentPanel order={order} paymentMethods={paymentMethods} actions={paymentActions} onChangeProofs={onChangeProofs} embedded />
+            <PaymentPanel order={order} paymentMethods={paymentMethods} actions={paymentActions} onChangeProofs={onChangeProofs} embedded separado={separado} />
           </div>
         )}
         <div className="pt-4 border-t border-line2">
           <ObservationField id="observaciones-ingreso" label="Observaciones" optional value={observaciones} onChange={setObservaciones}
             placeholder="Cualquier dato del pedido que el equipo deba saber" />
         </div>
-        <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfFiles.length ? "Sube el PDF del pedido para continuar." : null}
+        <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfFiles.length ? "Sube el PDF del pedido para continuar."
+          : separado && !separadoLimite ? "Pon la fecha límite del separado para continuar."
+          : separado && !paymentSummary(order?.payment).total ? "Es un separado: escribe el valor del pedido en el panel de Pago para continuar." : null}
           note={preventa ? "Al finalizar, el pedido quedará en stand by hasta que llegue la mercancía." : null}>
-          {finishBtn(!pdfFiles.length || !origen, () => ({ ...pdfData(pdfFiles), rutPath: rutPath || null, origen, preventa, observaciones: observaciones.trim() || null }))}
+          {finishBtn(!pdfFiles.length || !origen || (separado && (!separadoLimite || !paymentSummary(order?.payment).total)), () => ({ ...pdfData(pdfFiles), rutPath: rutPath || null, origen, preventa,
+            ...(separado ? { separado: true, separadoLimite } : {}), observaciones: observaciones.trim() || null }))}
         </ActionBar>
       </div>
     );
@@ -286,6 +303,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const missingDestination = isGuide && !isDestinationComplete(destino);
   const missingFreight = isGuide && String(flete ?? "") === "";
   const pickup = order?.stages?.[4]?.pickup;
+  const separadoUnpaid = isSeparado(order) && !paymentSummary(order?.payment).paid;
   return (
     <div className="space-y-4">
       {status}
@@ -308,8 +326,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
       {modoEntrega === "domicilio" && <ObservationField value={observacion} onChange={setObservacion} />}
       <ActionBar missing={missingCarrier ? "Selecciona la transportadora para cerrar el pedido." : missingGuide ? (pickup?.awaitingGuide ? "Guía pendiente: cuando llegue, sube la foto o PDF de la guía para cerrar el pedido." : "Sube la foto o PDF de la guía para cerrar el pedido.")
         : missingDestination ? (destino?.mpioCod === "otro" ? "Escribe el nombre del lugar de destino para cerrar el pedido." : "Selecciona el departamento y la ciudad de destino para cerrar el pedido.")
-        : missingFreight ? "Escribe el valor del flete para cerrar el pedido." : null}>
-        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
+        : missingFreight ? "Escribe el valor del flete para cerrar el pedido."
+        : separadoUnpaid ? SEPARADO_UNPAID_MESSAGE : null}>
+        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight || separadoUnpaid, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, guiaFilePath: isGuide ? guiaFilePath : null,
           destino: isGuide ? { ...destino, ciudad: destino.ciudad.trim(), otraCiudad: destino.mpioCod === "otro" } : null,
           flete: isGuide ? Number(flete) : null,
           contraentrega: isGuide ? contraentrega : false,

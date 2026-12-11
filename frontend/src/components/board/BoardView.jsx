@@ -6,6 +6,7 @@ import { sortByRisk } from "../../utils/sla";
 import { isBusinessTime, nextBusinessStart, fmtResume } from "../../utils/businessHours";
 import { fmtMinutes } from "../../utils/format";
 import { isPendingPayment } from "../../utils/payment";
+import { isSeparado, separadoInfo } from "../../utils/separado";
 import { stageClaim } from "../../utils/claim";
 import { shortUser } from "../../utils/format";
 
@@ -41,7 +42,7 @@ function isToday(iso) {
 function rowStatus(o, sla) {
   if (o.status === "cerrado") return { label: "ENTREGADO", color: PAL.dim };
   if (o.status === "cancelado") return { label: "CANCELADO", color: "#C9776F" };
-  if (sla?.paused) return { label: sla.pause?.kind === "preventa" ? "PREVENTA" : "STAND BY", color: "#7FB0F5" };
+  if (sla?.paused) return { label: sla.pause?.kind === "preventa" ? "PREVENTA" : sla.pause?.kind === "separado" ? "ESPERA PAGO" : "STAND BY", color: "#7FB0F5" };
   if (sla?.state === "excedido") return { label: "EXCEDIDO", color: PAL.red };
   if (sla?.state === "alerta") return { label: "POR VENCER", color: PAL.amber };
   return { label: "A TIEMPO", color: PAL.green };
@@ -166,6 +167,10 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
                 <span className="font-semibold text-[2.6vh] truncate pr-[1vw]">{o.id.replace(/^PED-\d{4}-/, "")}</span>
                 <span className="flex items-center gap-[1vw] min-w-0 pr-[1.5vw]">
                   <span className="text-[2.9vh] font-medium truncate">{o.cliente}</span>
+                  {isSeparado(o) && (() => { const s = separadoInfo(o, now); const c = s.paid ? PAL.green : s.overdue ? PAL.red : PAL.amber; return (
+                    <span className="flex-none text-[1.7vh] font-bold tracking-[.08em] px-[0.7vw] py-[0.4vh] rounded-[0.6vh]" style={{ color: c, boxShadow: `inset 0 0 0 0.25vh ${c}` }}>
+                      {s.paid ? "SEPARADO PAGADO" : s.overdue ? "SEPARADO VENCIDO" : "SEPARADO"}
+                    </span>); })()}
                   {isPendingPayment(o) && (
                     <span className="flex-none text-[1.7vh] font-bold tracking-[.08em] px-[0.7vw] py-[0.4vh] rounded-[0.6vh]" style={{ color: PAL.amber, boxShadow: `inset 0 0 0 0.25vh ${PAL.amber}` }}>
                       PAGO SIN CONFIRMAR

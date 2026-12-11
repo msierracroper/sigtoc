@@ -9,6 +9,7 @@ import Button from "../ui/Button";
 import { FilePickButton } from "../documents/FileSlot";
 import CatalogSelect from "./CatalogSelect";
 import ConfirmRemove from "../ui/ConfirmRemove";
+import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 
 // Campo de pesos: solo números, se muestra con separador de miles ("1.250.000"). value = texto con dígitos.
 function MoneyInput({ id, value, onChange, disabled, placeholder = "Ej: 250.000", autoFocus, onKeyDown, onBlur, className = "" }) {
@@ -24,7 +25,7 @@ function MoneyInput({ id, value, onChange, disabled, placeholder = "Ej: 250.000"
 }
 
 // Valor total del pedido: se guarda al salir del campo o con Enter. Sirve para avisar cuánto falta por pagar.
-function TotalField({ orderId, total, onSave, readOnly }) {
+function TotalField({ orderId, total, onSave, readOnly, required }) {
   const [value, setValue] = useState(total ? String(total) : "");
   const [busy, setBusy] = useState(false);
   useEffect(() => setValue(total ? String(total) : ""), [total]);
@@ -41,13 +42,13 @@ function TotalField({ orderId, total, onSave, readOnly }) {
   if (readOnly) return total ? <p className="text-[13.5px]"><span className="text-ink2">Valor del pedido: </span><b className="font-semibold num">{fmtCOP(total)}</b></p> : null;
   return (
     <div>
-      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido <span className="text-ink3 font-normal">(opcional · ayuda para pago mixto)</span></label>
+      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido {required ? <span className="text-crit">*</span> : <span className="text-ink3 font-normal">(opcional · ayuda para pago mixto)</span>}</label>
       <div className="flex gap-2">
         <MoneyInput id={`total-${orderId}`} value={value} onChange={setValue} disabled={busy} className="flex-1" placeholder="Ej: 1.250.000"
           onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
         {dirty && <Button onClick={save} busy={busy}>Guardar</Button>}
       </div>
-      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">Solo hace falta si el cliente paga con varios medios: escribe el valor total y el sistema irá indicando cuánto falta por pagar.</p>}
+      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">{required ? "Es un separado: con el valor total el sistema calcula el saldo después de cada abono." : "Solo hace falta si el cliente paga con varios medios: escribe el valor total y el sistema irá indicando cuánto falta por pagar."}</p>}
     </div>
   );
 }
@@ -102,6 +103,7 @@ function PaymentLine({ line, onUpdate, onRemove, onConfirm, canEdit, canConfirm 
             <span className="font-semibold">{line.method}</span>
             {noAmount ? <span className="text-warn text-[12.5px]">Monto sin registrar</span> : <span className="num">{fmtCOP(line.amount)}</span>}
           </p>
+          {line.addedAt && <p className="text-[12px] text-ink2 num">{fmtShort(line.addedAt)}{line.addedBy && ` · ${shortUser(line.addedBy)}`}</p>}
           {line.requiresAuthCode && (
             <p className={`text-[12.5px] num ${line.authCode ? "text-ink2" : "text-warn"}`}>{line.authCode ? `Código ${line.authCode}` : "Falta el código de autorización del datáfono"}</p>
           )}
@@ -134,7 +136,7 @@ function PaymentLine({ line, onUpdate, onRemove, onConfirm, canEdit, canConfirm 
 }
 
 // Formulario para agregar una forma de pago. El monto se propone con lo que falta por pagar.
-function AddPaymentForm({ orderId, paymentMethods, suggested, onAdd, onCancel, first }) {
+function AddPaymentForm({ orderId, paymentMethods, suggested, onAdd, onCancel, first, separado }) {
   const [method, setMethod] = useState("");
   const [amount, setAmount] = useState(suggested ? String(suggested) : "");
   const [code, setCode] = useState("");
@@ -152,7 +154,7 @@ function AddPaymentForm({ orderId, paymentMethods, suggested, onAdd, onCancel, f
 
   return (
     <div className="rounded-xl p-3 shadow-[inset_0_0_0_1px_#E3E3E3] space-y-2.5">
-      {!first && <p className="text-[13.5px] font-semibold">Agregar forma de pago</p>}
+      {(!first || separado) && <p className="text-[13.5px] font-semibold">{separado ? "Registrar abono" : "Agregar forma de pago"}</p>}
       <div className="grid gap-2.5 sm:grid-cols-2">
         <CatalogSelect id={`nueva-forma-${orderId}`} label="Forma de pago" placeholder="Elige…" value={method} onChange={setMethod} items={paymentMethods}
           missing="No se pudieron cargar las formas de pago."
@@ -170,7 +172,7 @@ function AddPaymentForm({ orderId, paymentMethods, suggested, onAdd, onCancel, f
       )}
       {rules?.requires_confirmation && <p className="text-[12.5px] text-warn">Quedará sin confirmar hasta que alguien verifique que el dinero llegó.</p>}
       <div className="flex gap-2">
-        <Button size="sm" variant="primary" icon={Plus} onClick={add} busy={busy} disabled={!valid}>Agregar pago</Button>
+        <Button size="sm" variant="primary" icon={Plus} onClick={add} busy={busy} disabled={!valid}>{separado ? "Registrar abono" : "Agregar pago"}</Button>
         {onCancel && <Button size="sm" onClick={onCancel}>Cancelar</Button>}
       </div>
     </div>
@@ -257,9 +259,11 @@ function ProofsList({ order, onChangeProofs, readOnly }) {
 // - pide código de autorización (ej. tarjetas): muestra el campo del código.
 // Con el valor del pedido, avisa cuánto falta por pagar (no bloquea).
 // confirmOnly: el rol solo puede confirmar pagos (facturador).
-export default function PaymentPanel({ order, paymentMethods, actions, onChangeProofs, readOnly, embedded, confirmOnly }) {
+export default function PaymentPanel({ order, paymentMethods, actions, onChangeProofs, readOnly, embedded, confirmOnly, separado: separadoProp }) {
   const payment = order.payment || {};
   const sum = paymentSummary(payment);
+  const separado = separadoProp ?? isSeparado(order);
+  const sep = separado ? separadoInfo(order) : null;
   const legacy = isLegacyPayment(payment);
   const canEdit = !readOnly && !confirmOnly && !!actions;
   const canConfirm = !readOnly && !!actions;
@@ -267,7 +271,7 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
 
   const badge = sum.paid ? <Badge tone="success">Pagado</Badge>
     : sum.pending.length ? <Badge tone="warning">Sin confirmar</Badge>
-    : sum.missing ? <Badge tone="warning">Faltan {fmtCOP(sum.missing)}</Badge>
+    : sum.missing ? <Badge tone="warning">{separado ? "Saldo" : "Faltan"} {fmtCOP(sum.missing)}</Badge>
     : <Badge tone="neutral">Pendiente</Badge>;
 
   const showForm = canEdit && (adding || sum.lines.length === 0);
@@ -279,11 +283,17 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
         {badge}
       </div>
 
-      {(canEdit || sum.total) && <TotalField orderId={order.id} total={sum.total} onSave={actions?.setTotal} readOnly={!canEdit} />}
+      {separado && (
+        <div className={`rounded-xl px-3 py-2.5 text-[13px] ${sep?.overdue ? "bg-critBg/60" : sep?.dueSoon ? "bg-warnBg/70" : "bg-infoBg/60"}`}>
+          <b className="font-semibold">Separado</b>{sep?.limite && <> · fecha límite {fmtYmd(sep.limite)} <span className={sep.overdue ? "text-crit font-semibold" : ""}>({deadlineText(sep)})</span></>}
+          <span className="block text-[12.5px] text-ink2 mt-0.5">Se despacha cuando los abonos completen el valor del pedido y estén confirmados.</span>
+        </div>
+      )}
+      {(canEdit || sum.total) && <TotalField orderId={order.id} total={sum.total} onSave={actions?.setTotal} readOnly={!canEdit} required={separado} />}
 
       {sum.lines.length > 0 && (
         <div>
-          <p className="label">Formas de pago{sum.lines.length > 1 && <span className="text-ink2 font-normal"> · pago mixto</span>}</p>
+          <p className="label">{separado ? `Abonos (${sum.lines.length})` : <>Formas de pago{sum.lines.length > 1 && <span className="text-ink2 font-normal"> · pago mixto</span>}</>}</p>
           <ul className="divide-y divide-line2 rounded-xl shadow-[inset_0_0_0_1px_#E3E3E3] px-3">
             {sum.lines.map((l) => (
               <PaymentLine key={l.id} line={l} canEdit={canEdit} canConfirm={canConfirm}
@@ -291,8 +301,8 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
             ))}
           </ul>
           {(sum.sum > 0 || sum.total) && <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[13.5px]">
-            <span><span className="text-ink2">Pagado: </span><b className="font-semibold num">{fmtCOP(sum.sum)}</b>{sum.total && <span className="text-ink2 num"> de {fmtCOP(sum.total)}</span>}</span>
-            {sum.missing > 0 && <span className="text-warn font-semibold num">Faltan {fmtCOP(sum.missing)}</span>}
+            <span><span className="text-ink2">{separado ? "Abonado" : "Pagado"}: </span><b className="font-semibold num">{fmtCOP(sum.sum)}</b>{sum.total && <span className="text-ink2 num"> de {fmtCOP(sum.total)}</span>}</span>
+            {sum.missing > 0 && <span className="text-warn font-semibold num">{separado ? "Saldo" : "Faltan"} {fmtCOP(sum.missing)}</span>}
             {sum.over > 0 && <span className="text-ink2 num">Supera el valor en {fmtCOP(sum.over)}</span>}
           </div>}
         </div>
@@ -309,11 +319,11 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
       )}
 
       {showForm && (
-        <AddPaymentForm orderId={order.id} paymentMethods={paymentMethods} suggested={sum.missing || null} first={sum.lines.length === 0}
+        <AddPaymentForm orderId={order.id} paymentMethods={paymentMethods} suggested={separado ? null : sum.missing || null} first={sum.lines.length === 0} separado={separado}
           onAdd={actions.add} onCancel={sum.lines.length ? () => setAdding(false) : null} />
       )}
       {canEdit && !showForm && (
-        <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>{sum.missing > 0 ? `Agregar otra forma de pago (faltan ${fmtCOP(sum.missing)})` : "Agregar otra forma de pago"}</Button>
+        <Button size="sm" icon={Plus} onClick={() => setAdding(true)}>{separado ? (sum.missing > 0 ? `Registrar abono (saldo ${fmtCOP(sum.missing)})` : "Registrar abono") : sum.missing > 0 ? `Agregar otra forma de pago (faltan ${fmtCOP(sum.missing)})` : "Agregar otra forma de pago"}</Button>
       )}
 
       {onChangeProofs && <ProofsList order={order} onChangeProofs={onChangeProofs} readOnly={readOnly || confirmOnly} />}

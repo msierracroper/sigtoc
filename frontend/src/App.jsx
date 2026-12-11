@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { DEFAULT_SLA, STAGES } from "./constants/stages";
-import { slaStatus, isAtRisk } from "./utils/sla";
+import { slaStatus, isAtRisk, activePause } from "./utils/sla";
 import * as auth from "./services/auth";
 import * as ordersApi from "./services/orders";
 import { fetchSlaSettings, saveSlaSettings, fetchBusinessHours, saveBusinessHours } from "./services/settings";
@@ -27,6 +27,7 @@ import Toast from "./components/ui/Toast";
 import BoardView, { boardStageFromUrl } from "./components/board/BoardView";
 import useOrderSounds from "./hooks/useOrderSounds";
 import { installAudioUnlock } from "./utils/sounds";
+import { isSeparado, SEPARADO_UNPAID_MESSAGE } from "./utils/separado";
 import ActivityPage from "./components/admin/ActivityPage";
 import UsersPage from "./components/admin/UsersPage";
 import ChangePasswordModal from "./components/auth/ChangePasswordModal";
@@ -314,6 +315,11 @@ export default function App() {
     await loadOrders();
     const summary = paymentSummary(payment);
     const message = typeof okMessage === "function" ? okMessage(order) : okMessage;
+    // Separado en espera de pago: si el pago quedó completo, sale del stand by de Despacho
+    if (summary.paid && isSeparado(order) && order.current_stage === 4 && activePause(order)?.kind === "separado") {
+      const { resumed } = await ordersApi.resumeSeparado(order.id);
+      if (resumed) { await loadOrders(); notify(`${message} Separado ${order.id} pagado completo: ya se puede despachar.`); return true; }
+    }
     notify(summary.paid && !paymentSummary(order.payment).paid ? `${message} Pago de ${order.id} completo.` : message);
     return true;
   }
@@ -365,6 +371,7 @@ export default function App() {
   async function handleResume() {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
+    if (activePause(order)?.kind === "separado" && !paymentSummary(order.payment).paid) { notify(SEPARADO_UNPAID_MESSAGE, "error"); return; }
     const { error } = await ordersApi.resumeOrder(order, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
     await loadOrders();
@@ -376,6 +383,7 @@ export default function App() {
     if (!order) return;
     if (stageId === 3 && paymentPendingConfirmation(order)) { notify(PENDING_CONFIRMATION_MESSAGE, "error"); return; }
     if (stageId === 3 && customerPending(order, customers, customerTracking)) { notify(CUSTOMER_PENDING_MESSAGE, "error"); return; }
+    if (stageId === 4 && isSeparado(order) && !paymentSummary(order.payment).paid) { notify(SEPARADO_UNPAID_MESSAGE, "error"); return; }
     if (CLAIM_STAGES.includes(stageId)) {
       const claim = stageClaim(order);
       if (!isMine(claim, session.user.email)) {
@@ -388,6 +396,7 @@ export default function App() {
     await loadOrders();
     notify(stageId === 1 && data.preventa
       ? `Etapa Ingreso finalizada: ${order.id} queda en stand by hasta que llegue la mercancía (preventa).`
+      : stageId === 3 && isSeparado(order) && !paymentSummary(order.payment).paid ? `Facturación finalizada: el separado ${order.id} queda en espera hasta que el cliente termine de pagar.`
       : stageId < 4 ? `Etapa ${STAGES[stageId - 1].short} finalizada: ${order.id} pasó a ${STAGES[stageId].short}.` : `Pedido ${order.id} entregado y cerrado.`);
   }
 

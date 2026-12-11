@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank } from "lucide-react";
 import { isPendingPayment, pendingMethodsText } from "../../utils/payment";
+import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import { stageClaim } from "../../utils/claim";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk, isAtRisk } from "../../utils/sla";
-import { fmtShort, fmtMinutes, fmtElapsed, shortUser } from "../../utils/format";
+import { fmtShort, fmtMinutes, fmtElapsed, shortUser, fmtCOP } from "../../utils/format";
 import Button from "../ui/Button";
 import Badge, { OrderStatusBadge } from "../ui/Badge";
 import Banner from "../ui/Banner";
@@ -17,6 +18,7 @@ export const ORDER_TABS = [
   { id: "entregados", label: "Entregados" },
   { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pago por confirmar" }, // solo aparece si hay alguno
+  { id: "separados", label: "Separados" }, // solo aparece si hay alguno
 ];
 
 // Quién tiene tomado el pedido en su etapa (Facturación): los demás no pueden registrar datos
@@ -30,6 +32,15 @@ function ClaimBadge({ order }) {
 function PendingPaymentBadge({ order }) {
   if (!isPendingPayment(order)) return null;
   return <Badge tone="warning" icon={Banknote} title={`Pago por ${pendingMethodsText(order)} sin confirmar: no se puede facturar hasta confirmarlo`}>Pago sin confirmar</Badge>;
+}
+
+// Separado: saldo y fecha límite (rojo si venció, ámbar si está por vencer)
+function SeparadoBadge({ order }) {
+  const s = separadoInfo(order);
+  if (!s || order.status !== "abierto") return null;
+  const tone = s.paid ? "success" : s.overdue ? "critical" : s.dueSoon ? "warning" : "info";
+  const text = s.paid ? "Separado pagado" : `Separado · saldo ${fmtCOP(s.saldo)} · ${deadlineText(s)}`;
+  return <Badge tone={tone} icon={PiggyBank} title={`Abonado ${fmtCOP(s.abonado)} de ${fmtCOP(s.total)}${s.limite ? ` · fecha límite ${fmtYmd(s.limite)}` : ""}`}>{text}</Badge>;
 }
 
 const STAGE_FILTER_KEY = "sigtoc.stageFilter";
@@ -51,6 +62,7 @@ function inTab(o, sla, tab) {
   if (tab === "entregados") return o.status === "cerrado";
   if (tab === "anomalias") return o.status === "cancelado";
   if (tab === "pagos") return isPendingPayment(o);
+  if (tab === "separados") return o.status === "abierto" && isSeparado(o);
   return true;
 }
 
@@ -109,6 +121,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
   const ranked = useMemo(() => sortByRisk(orders, slaSettings, now), [orders, slaSettings, now]);
   const atRisk = ranked.filter((x) => isAtRisk(x.sla));
   const pendingPay = ranked.filter((x) => isPendingPayment(x.o));
+  const separadosAlert = ranked.map((x) => ({ o: x.o, s: separadoInfo(x.o, now) })).filter(({ s }) => s && (s.overdue || s.dueSoon));
   const creators = useMemo(() => [...new Set(orders.map((o) => o.created_by_email).filter(Boolean))], [orders]);
 
   const stageStats = STAGES.map((s) => {
@@ -190,6 +203,17 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
         </Banner>
       )}
 
+      {separadosAlert.length > 0 && (
+        <Banner tone={separadosAlert.some(({ s }) => s.overdue) ? "critical" : "warning"} action={tab !== "separados" && <Button size="sm" iconRight={ChevronRight} onClick={() => onTabChange("separados")} className="mt-1.5">Ver separados</Button>}>
+          <b className="font-semibold">{separadosAlert.length === 1 ? "1 separado" : `${separadosAlert.length} separados`} con la fecha límite vencida o por vencer.</b>{" "}
+          <span className="hidden md:inline">
+            {separadosAlert.slice(0, 2).map(({ o, s }, i) => <span key={o.id}>{i > 0 && " y "}{o.cliente} ({deadlineText(s)}, saldo {fmtCOP(s.saldo)})</span>)}
+            {separadosAlert.length > 2 && ` y ${separadosAlert.length - 2} más`}.{" "}
+          </span>
+          Contacta al cliente para que termine de pagar.
+        </Banner>
+      )}
+
       {/* Etapas: resumen + filtro rápido (tarjetas en escritorio) */}
       <div className="hidden md:grid md:grid-cols-3 xl:grid-cols-5 gap-3">
         {stageStats.map((s) => {
@@ -241,7 +265,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
       <div className="card overflow-hidden">
         <div className="flex gap-0.5 px-2 pt-2 border-b border-line2 overflow-x-auto" role="tablist">
-          {ORDER_TABS.filter((t) => t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos").map((t) => (
+          {ORDER_TABS.filter((t) => (t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos") && (t.id !== "separados" || tabCounts.separados > 0 || tab === "separados")).map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => onTabChange(t.id)}
               className={`relative h-11 sm:h-8 px-3 flex items-center gap-1.5 font-semibold whitespace-nowrap ${tab === t.id ? "text-ink after:absolute after:left-2 after:right-2 after:-bottom-px after:h-0.5 after:bg-ink after:rounded" : "text-ink2 hover:text-ink"}`}>
               {t.label}<span className="text-[12px] bg-surface2 rounded-md px-1.5 text-ink2 num">{tabCounts[t.id]}</span>
@@ -320,7 +344,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                       <td className="px-3.5 py-3">
                         <span className="font-semibold text-ink">{o.id}</span>
                         <div className="text-[12.5px] text-ink2 truncate max-w-[260px]">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
-                        {(isPendingPayment(o) || stageClaim(o) || customerBadge(o)) && <div className="mt-1 flex flex-wrap gap-1"><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
+                        {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <div className="mt-1 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-28" /></div></td>
                       <td className="px-3.5 py-3"><TimeCell order={o} sla={sla} /></td>
@@ -345,7 +369,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                     <span className="font-semibold text-[15px] truncate">{o.id}</span>
                     <OrderStatusBadge order={o} sla={sla} />
                     <span className="col-span-2 text-[13.5px] text-ink2 truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span>
-                    {(isPendingPayment(o) || stageClaim(o) || customerBadge(o)) && <span className="col-span-2 flex flex-wrap gap-1"><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
+                    {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <span className="col-span-2 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
                     <span className="col-span-2 flex justify-between items-center mt-1.5 text-[13.5px] text-ink2">
                       <span>{stageLabel(o)}{o.current_stage === 4 && o.status === "abierto" && o.stages?.[4]?.pickup?.awaitingGuide ? " · guía pendiente" : ""}</span>
                       {sla && <span>{sla.paused ? "Congelado · " : ""}<b className={`font-semibold ${sla.state === "excedido" ? "text-crit" : "text-ink"}`}>{fmtElapsed(sla.elapsedMin)}</b> de {sla.limitMin} min</span>}

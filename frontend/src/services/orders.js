@@ -4,6 +4,7 @@ import { nowIso, fmtMinutes, fmtCOP } from "../utils/format";
 import { describeStageChanges, describeDraftChanges, describeStageData } from "../utils/stageDiff";
 import { deleteDocument } from "./storage";
 import { orderPdfs, pdfData } from "../utils/orderFiles";
+import { isSeparado, separadoReason } from "../utils/separado";
 import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
@@ -141,6 +142,9 @@ export async function finalizeStage(order, stageId, data, userEmail) {
   const whatsapp_log = [...order.whatsapp_log];
   // Preventa: al terminar Ingreso el pedido pasa a Bodega pero queda en stand by hasta que llegue la mercancía
   const holdForPreorder = stageId === 1 && !!data.preventa;
+  // Separado: al terminar Facturación, si queda saldo, pasa a Despacho en stand by hasta que el pago esté completo
+  const paySummary = paymentSummary(order.payment);
+  const holdForSeparado = stageId === 3 && isSeparado(order) && !paySummary.paid;
 
   const messages = {
     1: `Pedido ${order.id} creado. Archivos PDF y RUT cargados correctamente.`,
@@ -157,6 +161,13 @@ export async function finalizeStage(order, stageId, data, userEmail) {
     stages[2] = { ...stages[2], startedAt: ts, pauses: [{ since: ts, until: null, reason: PREORDER_REASON, kind: "preventa", by: userEmail }] };
     audit_log.push({ ts, user: userEmail, action: `Pedido en stand by en etapa 2 (Bodega). Motivo: ${PREORDER_REASON}` });
     whatsapp_log.push({ ts, text: `Pedido ${order.id} en espera: preventa, se procesará cuando llegue la mercancía.` });
+  } else if (holdForSeparado) {
+    current_stage = 4;
+    const saldo = paySummary.total != null ? Math.max(0, paySummary.total - paySummary.sum) : 0;
+    const reason = separadoReason(saldo);
+    stages[4] = { ...stages[4], startedAt: ts, pauses: [{ since: ts, until: null, reason, kind: "separado", by: userEmail }] };
+    audit_log.push({ ts, user: userEmail, action: `Pedido en stand by en etapa 4 (Despacho). Motivo: ${reason}` });
+    whatsapp_log.push({ ts, text: `Separado ${order.id} facturado: se despacha cuando el cliente termine de pagar.` });
   } else if (stageId < 4) {
     current_stage = stageId + 1;
     stages[current_stage] = { ...stages[current_stage], startedAt: ts };
@@ -354,6 +365,12 @@ export async function confirmPaymentLine(order, lineId, confirmed, userEmail) {
     const payment = withPaidSummary({ ...prev, lines }, prev.paid, userEmail, ts);
     return { payment, action: confirmed ? `Pago confirmado: ${lineLabel(old)}.` : `Se quitó la confirmación del pago: ${lineLabel(old)}.` };
   });
+}
+
+// Separado pagado completo: lo saca del stand by de Despacho (lo decide la base, para cualquier rol)
+export async function resumeSeparado(orderId) {
+  const { data, error } = await supabase.rpc("resume_separado", { p_order_id: orderId });
+  return { resumed: !!data, error };
 }
 
 // Valor total del pedido (null = sin definir)

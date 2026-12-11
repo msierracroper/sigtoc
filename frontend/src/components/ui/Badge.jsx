@@ -23,8 +23,8 @@ export default function Badge({ tone = "neutral", icon: Icon, children, title, c
 export function SlaBadge({ sla, compact }) {
   if (!sla) return null;
   if (sla.paused) {
-    const pre = sla.pause?.kind === "preventa";
-    return <Badge tone="info" icon={pre ? Hourglass : PauseCircle} title={`SLA congelado. Motivo: ${sla.pause?.reason || ""}`}>{pre ? "Preventa en espera" : "En stand by"}</Badge>;
+    const pre = sla.pause?.kind === "preventa", sep = sla.pause?.kind === "separado";
+    return <Badge tone="info" icon={pre || sep ? Hourglass : PauseCircle} title={`SLA congelado. Motivo: ${sla.pause?.reason || ""}`}>{pre ? "Preventa en espera" : sep ? "Separado: esperando pago" : "En stand by"}</Badge>;
   }
   if (sla.state === "excedido") {
     return <Badge tone="critical" icon={AlertCircle} title={`Superó el límite de ${sla.limitMin} min`}>{compact ? "Excedido" : `Excedido +${fmtMinutes(-sla.remainingMin)}`}</Badge>;
