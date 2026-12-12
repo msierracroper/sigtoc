@@ -12,7 +12,7 @@ import { shortUser } from "../../utils/format";
 
 /* ============ TABLERO (modo TV) ============
  * Vista de solo lectura para pantallas grandes, estilo tablero de aeropuerto.
- * /tablero                 → pedidos en curso + todos los entregados (al final, del más reciente al más antiguo) + cancelados del día
+ * /tablero                 → solo pedidos en curso (los entregados y cancelados se consultan en Pedidos → Historial)
  * /tablero?etapa=bodega     → solo los pedidos abiertos en esa etapa (una TV por área)
  * Tamaños en vh/vw para que se lea igual en una TV 1080p, 4K o un monitor.
  * Lista fija (sin cambio automático de página): si hay más pedidos de los que caben, se recorre con el scroll del mouse.
@@ -94,9 +94,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
   useWakeLock();
 
   const rows = useMemo(() => {
-    const visible = orders.filter((o) => stage
-      ? o.status === "abierto" && o.current_stage === stage
-      : o.status === "abierto" || o.status === "cerrado" || (o.status === "cancelado" && isToday(o.updated_at)));
+    const visible = orders.filter((o) => o.status === "abierto" && (!stage || o.current_stage === stage));
     return sortByRisk(visible, slaSettings, now);
   }, [orders, slaSettings, now, stage]);
 
@@ -104,6 +102,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
   const over = open.filter((x) => x.sla?.state === "excedido").length;
   const warn = open.filter((x) => x.sla?.state === "alerta").length;
   const unpaid = open.filter((x) => isPendingPayment(x.o)).length;
+  const deliveredToday = stage ? 0 : orders.filter((o) => o.status === "cerrado" && isToday(o.stages?.[4]?.completedAt)).length;
   const clock = useClock(now);
   const updated = lastUpdate ? new Date(lastUpdate).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
 
@@ -134,6 +133,7 @@ export default function BoardView({ orders, slaSettings, now, lastUpdate, onExit
             {over > 0 && <> · <span style={{ color: PAL.red }}>{over} excedido{over !== 1 ? "s" : ""}</span></>}
             {warn > 0 && <> · <span style={{ color: PAL.amber }}>{warn} por vencer</span></>}
             {unpaid > 0 && <> · <span style={{ color: PAL.amber }}>{unpaid} pago{unpaid !== 1 ? "s" : ""} por confirmar</span></>}
+            {deliveredToday > 0 && <> · <span style={{ color: PAL.green }}>{deliveredToday} entregado{deliveredToday !== 1 ? "s" : ""} hoy</span></>}
             {!isBusinessTime(now) && <> · <span style={{ color: "#7FB0F5" }}>Fuera de horario: el tiempo se reanuda {fmtResume(nextBusinessStart(now), now)}</span></>}
           </p>
         </div>

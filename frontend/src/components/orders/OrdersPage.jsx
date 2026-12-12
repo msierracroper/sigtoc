@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History } from "lucide-react";
 import { isPendingPayment, pendingMethodsText } from "../../utils/payment";
 import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import { stageClaim } from "../../utils/claim";
@@ -11,15 +11,17 @@ import Badge, { OrderStatusBadge } from "../ui/Badge";
 import Banner from "../ui/Banner";
 import { SlaMeter, StageTrack } from "../ui/Meter";
 
+// El tablero principal muestra solo pedidos activos. Entregados y cancelados quedan en el Historial
+// (pestañas aparte); al buscar desde "Activos" también aparecen, para encontrar cualquier pedido.
 export const ORDER_TABS = [
-  { id: "todos", label: "Todos" },
+  { id: "todos", label: "Activos" },
   { id: "riesgo", label: "En riesgo" },
-  { id: "abiertos", label: "Abiertos" },
-  { id: "entregados", label: "Entregados" },
-  { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pago por confirmar" }, // solo aparece si hay alguno
   { id: "separados", label: "Separados" }, // solo aparece si hay alguno
+  { id: "entregados", label: "Entregados", history: true },
+  { id: "anomalias", label: "Cancelados", history: true },
 ];
+const HISTORY_TABS = ["entregados", "anomalias"];
 
 // Quién tiene tomado el pedido en su etapa (Facturación): los demás no pueden registrar datos
 function ClaimBadge({ order }) {
@@ -56,9 +58,9 @@ function matchesSearch(o, q) {
   return `${o.id} ${o.cliente} ${seriales} ${origen}`.toLowerCase().includes(q.toLowerCase());
 }
 
-function inTab(o, sla, tab) {
+function inTab(o, sla, tab, searching = false) {
+  if (tab === "todos") return searching || o.status === "abierto";
   if (tab === "riesgo") return isAtRisk(sla);
-  if (tab === "abiertos") return o.status === "abierto";
   if (tab === "entregados") return o.status === "cerrado";
   if (tab === "anomalias") return o.status === "cancelado";
   if (tab === "pagos") return isPendingPayment(o);
@@ -148,8 +150,9 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
   const tabCounts = Object.fromEntries(ORDER_TABS.map((t) => [t.id, ranked.filter((x) => inTab(x.o, x.sla, t.id)).length]));
 
+  const searchAll = tab === "todos" && !!search.trim(); // buscando desde Activos: también entregados y cancelados
   let rows = ranked.filter((x) =>
-    inTab(x.o, x.sla, tab) && matchesSearch(x.o, search) &&
+    inTab(x.o, x.sla, tab, searchAll) && matchesSearch(x.o, search) &&
     (!stageFilter || (x.o.status === "abierto" && x.o.current_stage === Number(stageFilter))) &&
     (!slaFilter || x.sla?.state === slaFilter) &&
     (!creatorFilter || x.o.created_by_email === creatorFilter));
@@ -266,10 +269,17 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
       <div className="card overflow-hidden">
         <div className="flex gap-0.5 px-2 pt-2 border-b border-line2 overflow-x-auto" role="tablist">
           {ORDER_TABS.filter((t) => (t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos") && (t.id !== "separados" || tabCounts.separados > 0 || tab === "separados")).map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => onTabChange(t.id)}
+            <React.Fragment key={t.id}>
+            {t.id === HISTORY_TABS[0] && (
+              <span className="flex items-center gap-1.5 pl-3 ml-1 mr-0.5 border-l border-line2 my-2 text-[12px] font-semibold uppercase tracking-wide text-ink3 whitespace-nowrap">
+                <History size={13} /> Historial
+              </span>
+            )}
+            <button role="tab" aria-selected={tab === t.id} onClick={() => onTabChange(t.id)}
               className={`relative h-11 sm:h-8 px-3 flex items-center gap-1.5 font-semibold whitespace-nowrap ${tab === t.id ? "text-ink after:absolute after:left-2 after:right-2 after:-bottom-px after:h-0.5 after:bg-ink after:rounded" : "text-ink2 hover:text-ink"}`}>
               {t.label}<span className="text-[12px] bg-surface2 rounded-md px-1.5 text-ink2 num">{tabCounts[t.id]}</span>
             </button>
+            </React.Fragment>
           ))}
         </div>
 
@@ -320,8 +330,8 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
           </div>
         ) : rows.length === 0 ? (
           <div className="text-center py-12 px-6">
-            <p className="text-[15px] font-semibold">{tab === "riesgo" && !filtersOn ? "Ningún pedido en riesgo" : tab === "pagos" && !filtersOn ? "No hay pagos por confirmar" : "Ningún pedido coincide"}</p>
-            <p className="text-ink2 mt-1 mb-4">{tab === "riesgo" && !filtersOn ? "Todos los pedidos abiertos van por debajo del 75 % de su límite de SLA." : tab === "pagos" && !filtersOn ? "Todos los pagos que requerían confirmación ya fueron confirmados." : "Prueba con otra búsqueda o quita los filtros."}</p>
+            <p className="text-[15px] font-semibold">{tab === "todos" && !filtersOn ? "No hay pedidos activos" : tab === "riesgo" && !filtersOn ? "Ningún pedido en riesgo" : tab === "pagos" && !filtersOn ? "No hay pagos por confirmar" : "Ningún pedido coincide"}</p>
+            <p className="text-ink2 mt-1 mb-4">{tab === "todos" && !filtersOn ? "Todos los pedidos están entregados o cancelados. Puedes consultarlos en el Historial." : tab === "riesgo" && !filtersOn ? "Todos los pedidos abiertos van por debajo del 75 % de su límite de SLA." : tab === "pagos" && !filtersOn ? "Todos los pagos que requerían confirmación ya fueron confirmados." : "Prueba con otra búsqueda o quita los filtros."}</p>
             {filtersOn && <Button onClick={clearFilters}>Quitar filtros</Button>}
           </div>
         ) : (
@@ -384,7 +394,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
         {rows.length > 0 && (
           <div className="flex justify-between gap-3 px-3.5 py-2.5 border-t border-line2 text-[12.5px] text-ink2">
-            <span>{rows.length} pedido{rows.length !== 1 ? "s" : ""}{sort === "riesgo" ? " · ordenados por riesgo de SLA" : ""}</span>
+            <span>{rows.length} pedido{rows.length !== 1 ? "s" : ""}{sort === "riesgo" ? " · ordenados por riesgo de SLA" : ""}{searchAll ? " · la búsqueda incluye entregados y cancelados" : ""}</span>
             {stageFilter && <span className="hidden sm:inline">Filtro de etapa guardado en este dispositivo</span>}
           </div>
         )}

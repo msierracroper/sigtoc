@@ -6,11 +6,15 @@ import { isPendingPayment } from "../../utils/payment";
 import { isSeparado, separadoInfo } from "../../utils/separado";
 
 export const ORDER_VIEWS = [
-  { id: "todos", label: "Todos" },
+  { id: "todos", label: "Activos" },
   { id: "riesgo", label: "En riesgo" },
-  { id: "anomalias", label: "Cancelados" },
   { id: "pagos", label: "Pagos por confirmar" }, // solo aparece si hay alguno
   { id: "separados", label: "Separados" }, // solo aparece si hay alguno
+];
+// Pedidos cerrados: fuera del tablero principal, para consulta
+const HISTORY_VIEWS = [
+  { id: "entregados", label: "Entregados" },
+  { id: "anomalias", label: "Cancelados" },
 ];
 
 function NavItem({ icon: Icon, label, active, onClick, count }) {
@@ -61,6 +65,14 @@ export default function AppShell({
           {v.id === "separados" && <span className={`ml-auto text-[12px] font-semibold rounded-md px-1.5 num ${separadosLate ? "text-crit bg-critBg" : "text-ink2 bg-surface"}`} title={separadosLate ? `${separadosLate} vencido(s) o por vencer` : undefined}>{openSeparados.length}</span>}
         </button>
       ))}
+      <p className="mt-2 pl-9 pr-2.5 text-[11.5px] font-semibold uppercase tracking-wide text-ink3 flex items-center gap-1.5">Historial</p>
+      {HISTORY_VIEWS.map((v) => (
+        <button key={v.id} onClick={() => go("orders", v.id)}
+          className={`h-9 sm:h-7 pl-9 pr-2.5 rounded-lg flex items-center text-left text-[14px] sm:text-[13px] ${page === "orders" && ordersView === v.id ? "text-ink font-semibold" : "text-ink2 hover:text-ink"}`}>
+          {v.label}
+        </button>
+      ))}
+      <div className="mt-2" />
       <NavItem icon={MonitorPlay} label="Tablero para TV" onClick={() => { window.open("/tablero", "_blank", "noopener"); setDrawer(false); }} />
       {isAdmin && (
         <>
