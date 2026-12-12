@@ -11,17 +11,11 @@ import Button from "../ui/Button";
 import KpiCard from "./KpiCard";
 import ChartCard from "./ChartCard";
 import { ComplianceBars, TimeVsLimit } from "./StageBars";
+import BusinessReports from "./BusinessReports";
+import { delta } from "./delta";
 
 const PERIODS = [7, 30, 90];
 
-function delta(cur, prev, { unit, lowerIsBetter, neutral, pct } = {}) {
-  if (cur === null || prev === null || prev === undefined) return null;
-  const diff = pct ? (prev ? ((cur - prev) / prev) * 100 : null) : cur - prev;
-  if (diff === null || Math.round(diff) === 0) return { text: "sin cambio", tone: "neutral" };
-  const sign = diff > 0 ? "+" : "−";
-  const good = lowerIsBetter ? diff < 0 : diff > 0;
-  return { text: `${sign}${Math.abs(Math.round(diff))}${unit}`, tone: neutral ? "neutral" : good ? "good" : "bad" };
-}
 
 function DayTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -196,6 +190,8 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
               </ul>
             )}
           </ChartCard>
+
+          <BusinessReports orders={orders} cur={data.cur} range={range} showDelta={compare} days={days} now={now} more={more} />
 
           <Button size="lg" icon={showMore ? ChevronUp : ChevronDown} onClick={() => setShowMore((v) => !v)} aria-expanded={showMore} className="md:hidden w-full">
             {showMore ? "Ver menos" : "Ver más reportes"}

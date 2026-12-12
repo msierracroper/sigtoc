@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { Table2, BarChart3 } from "lucide-react";
+import { Table2, BarChart3, Download } from "lucide-react";
+import { downloadCsv } from "../../utils/csv";
 import Button from "../ui/Button";
 
-// Contenedor de gráfica con alternativa accesible "Ver como tabla"
-export default function ChartCard({ title, subtitle, children, table, className = "" }) {
+// Contenedor de gráfica con alternativa accesible "Ver como tabla".
+// csv = { name, head, rows } agrega "Descargar" (CSV para Excel, con valores sin formato).
+export default function ChartCard({ title, subtitle, children, table, csv, className = "" }) {
   const [asTable, setAsTable] = useState(false);
   return (
     <section className={`card p-4 min-w-0 ${className}`}>
@@ -12,10 +14,15 @@ export default function ChartCard({ title, subtitle, children, table, className 
           <h2 className="text-[14.5px] sm:text-[14px] font-semibold">{title}</h2>
           {subtitle && <p className="text-[12.5px] text-ink2 mt-0.5">{subtitle}</p>}
         </div>
-        {table && (
-          <Button size="sm" icon={asTable ? BarChart3 : Table2} onClick={() => setAsTable((v) => !v)} aria-pressed={asTable} className="flex-none">
-            {asTable ? "Ver gráfica" : "Ver como tabla"}
-          </Button>
+        {(table || csv) && (
+          <div className="flex flex-wrap justify-end gap-1.5 flex-none">
+            {csv && <Button size="sm" icon={Download} onClick={() => downloadCsv(csv.name, csv.head, csv.rows)}>Descargar</Button>}
+            {table && (
+              <Button size="sm" icon={asTable ? BarChart3 : Table2} onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
+                {asTable ? "Ver gráfica" : "Ver como tabla"}
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {asTable && table ? (
