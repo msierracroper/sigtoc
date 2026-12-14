@@ -24,8 +24,9 @@ function MoneyInput({ id, value, onChange, disabled, placeholder = "Ej: 250.000"
   );
 }
 
-// Valor total del pedido: se guarda al salir del campo o con Enter. Sirve para avisar cuánto falta por pagar.
-function TotalField({ orderId, total, onSave, readOnly, required }) {
+// Valor total del pedido (obligatorio para finalizar Ingreso): se guarda al salir del campo o con Enter.
+// Con él se calcula cuánto falta por pagar y se muestra en la lista de pedidos. No se puede dejar vacío.
+function TotalField({ orderId, total, onSave, readOnly, separado }) {
   const [value, setValue] = useState(total ? String(total) : "");
   const [busy, setBusy] = useState(false);
   useEffect(() => setValue(total ? String(total) : ""), [total]);
@@ -33,6 +34,7 @@ function TotalField({ orderId, total, onSave, readOnly, required }) {
 
   async function save() {
     if (!dirty || busy) return;
+    if (!Number(value) && total) { setValue(String(total)); return; } // obligatorio: no se borra, se corrige
     setBusy(true);
     const ok = await onSave(Number(value) || null);
     setBusy(false);
@@ -42,13 +44,13 @@ function TotalField({ orderId, total, onSave, readOnly, required }) {
   if (readOnly) return total ? <p className="text-[13.5px]"><span className="text-ink2">Valor del pedido: </span><b className="font-semibold num">{fmtCOP(total)}</b></p> : null;
   return (
     <div>
-      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido {required ? <span className="text-crit">*</span> : <span className="text-ink3 font-normal">(opcional · ayuda para pago mixto)</span>}</label>
+      <label className="label" htmlFor={`total-${orderId}`}>Valor del pedido <span className="text-crit">*</span></label>
       <div className="flex gap-2">
         <MoneyInput id={`total-${orderId}`} value={value} onChange={setValue} disabled={busy} className="flex-1" placeholder="Ej: 1.250.000"
           onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
         {dirty && <Button onClick={save} busy={busy}>Guardar</Button>}
       </div>
-      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">{required ? "Es un separado: con el valor total el sistema calcula el saldo después de cada abono." : "Solo hace falta si el cliente paga con varios medios: escribe el valor total y el sistema irá indicando cuánto falta por pagar."}</p>}
+      {!total && !dirty && <p className="text-[12.5px] text-ink2 mt-1.5">{separado ? "Es un separado: con el valor total el sistema calcula el saldo después de cada abono." : "Obligatorio para finalizar Ingreso. Si el cliente paga con varios medios, el sistema irá indicando cuánto falta por pagar."}</p>}
     </div>
   );
 }
@@ -289,7 +291,7 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
           <span className="block text-[12.5px] text-ink2 mt-0.5">Se despacha cuando los abonos completen el valor del pedido y estén confirmados.</span>
         </div>
       )}
-      {(canEdit || sum.total) && <TotalField orderId={order.id} total={sum.total} onSave={actions?.setTotal} readOnly={!canEdit} required={separado} />}
+      {(canEdit || sum.total) && <TotalField orderId={order.id} total={sum.total} onSave={actions?.setTotal} readOnly={!canEdit} separado={separado} />}
 
       {sum.lines.length > 0 && (
         <div>
@@ -327,7 +329,7 @@ export default function PaymentPanel({ order, paymentMethods, actions, onChangeP
       )}
 
       {onChangeProofs && <ProofsList order={order} onChangeProofs={onChangeProofs} readOnly={readOnly || confirmOnly} />}
-      {!embedded && <p className="text-[12.5px] text-ink2">Opcional: puede registrarse en cualquier etapa. Si el cliente paga con varios medios, agrega cada uno con su monto.</p>}
+      {!embedded && <p className="text-[12.5px] text-ink2">Las formas de pago se pueden registrar en cualquier etapa. Si el cliente paga con varios medios, agrega cada uno con su monto.</p>}
     </div>
   );
 }

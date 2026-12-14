@@ -381,6 +381,7 @@ export default function App() {
   async function handleFinalizeStage(stageId, data) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
+    if (stageId === 1 && !paymentSummary(order.payment).total) { notify("Escribe el valor del pedido en el panel de Pago para continuar.", "error"); return; }
     if (stageId === 3 && paymentPendingConfirmation(order)) { notify(PENDING_CONFIRMATION_MESSAGE, "error"); return; }
     if (stageId === 3 && customerPending(order, customers, customerTracking)) { notify(CUSTOMER_PENDING_MESSAGE, "error"); return; }
     if (stageId === 4 && isSeparado(order) && !paymentSummary(order.payment).paid) { notify(SEPARADO_UNPAID_MESSAGE, "error"); return; }

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History } from "lucide-react";
-import { isPendingPayment, pendingMethodsText } from "../../utils/payment";
+import { isPendingPayment, pendingMethodsText, paymentSummary } from "../../utils/payment";
 import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import { stageClaim } from "../../utils/claim";
 import { STAGES } from "../../constants/stages";
@@ -68,6 +68,21 @@ function inTab(o, sla, tab, searching = false) {
   return true;
 }
 
+// Valor del pedido (el escrito en Pago; si falta, la suma de los pagos) y cuánto falta por pagar
+function ValueCell({ order, compact }) {
+  const s = paymentSummary(order.payment);
+  const value = s.total ?? (s.sum > 0 ? s.sum : null);
+  if (value === null) return <span className="text-ink3" title="Aún no se ha escrito el valor del pedido">—</span>;
+  const missing = s.total && s.lines.length && s.missing > 0 && order.status === "abierto" ? s.missing : 0;
+  if (compact) return <b className="font-semibold text-ink whitespace-nowrap">{fmtCOP(value)}</b>;
+  return (
+    <div className="flex flex-col">
+      <span className="font-semibold text-ink">{fmtCOP(value)}</span>
+      {missing > 0 && <span className="text-[12px] text-ink2">falta {fmtCOP(missing)}</span>}
+    </div>
+  );
+}
+
 function TimeCell({ order, sla }) {
   if (order.status === "cerrado") {
     const start = order.stages[1]?.startedAt, end = order.stages[4]?.completedAt;
@@ -77,13 +92,13 @@ function TimeCell({ order, sla }) {
   if (!sla) return <span className="text-ink3">—</span>;
   const awaitingGuide = order.current_stage === 4 && order.stages?.[4]?.pickup?.awaitingGuide;
   if (sla.paused) return (
-    <div className="flex flex-col gap-1 w-[190px]" title={sla.pause.reason}>
+    <div className="flex flex-col gap-1 w-[150px]" title={sla.pause.reason}>
       <span className="text-ink2 truncate">Congelado en {fmtElapsed(sla.elapsedMin)} de {sla.limitMin} min</span>
       <span className="text-[12px] text-ink3 truncate">{sla.pause.reason}</span>
     </div>
   );
   return (
-    <div className="flex flex-col gap-1.5 w-[150px]">
+    <div className="flex flex-col gap-1.5 w-[120px]">
       {awaitingGuide && <span className="text-[12px] font-semibold text-info">Recogido · guía pendiente</span>}
       <span><b className={`font-semibold ${sla.state === "excedido" ? "text-crit" : ""}`}>{fmtElapsed(sla.elapsedMin)}</b> de {sla.limitMin} min</span>
       <SlaMeter sla={sla} />
@@ -340,7 +355,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
             <table className="w-full hidden md:table num">
               <thead>
                 <tr className="text-left text-[12px] font-semibold text-ink2 bg-surface2">
-                  {["Pedido", "Etapa actual", "Tiempo en la etapa", "SLA", "Creado por", "Creado"].map((h) => (
+                  {["Pedido", "Valor", "Etapa actual", "Tiempo en la etapa", "SLA", "Creado por", "Creado"].map((h) => (
                     <th key={h} className="px-3.5 py-2.5 border-b border-line2 font-semibold whitespace-nowrap">{h}</th>
                   ))}
                   <th className="px-3.5 py-2.5 border-b border-line2"><span className="sr-only">Acciones</span></th>
@@ -356,6 +371,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                         <div className="text-[12.5px] text-ink2 truncate max-w-[260px]">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
                         {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <div className="mt-1 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
                       </td>
+                      <td className="px-3.5 py-3 whitespace-nowrap"><ValueCell order={o} /></td>
                       <td className="px-3.5 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-28" /></div></td>
                       <td className="px-3.5 py-3"><TimeCell order={o} sla={sla} /></td>
                       <td className="px-3.5 py-3"><OrderStatusBadge order={o} sla={sla} /></td>
@@ -378,7 +394,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                   <button onClick={() => onOpen(o.id)} className="w-full text-left p-3.5 grid grid-cols-[1fr_auto] gap-x-2.5 gap-y-1 active:bg-surface2">
                     <span className="font-semibold text-[15px] truncate">{o.id}</span>
                     <OrderStatusBadge order={o} sla={sla} />
-                    <span className="col-span-2 text-[13.5px] text-ink2 truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span>
+                    <span className="col-span-2 flex justify-between gap-2 text-[13.5px] text-ink2"><span className="truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span><ValueCell order={o} compact /></span>
                     {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <span className="col-span-2 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
                     <span className="col-span-2 flex justify-between items-center mt-1.5 text-[13.5px] text-ink2">
                       <span>{stageLabel(o)}{o.current_stage === 4 && o.status === "abierto" && o.stages?.[4]?.pickup?.awaitingGuide ? " · guía pendiente" : ""}</span>

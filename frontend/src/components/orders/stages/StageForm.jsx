@@ -256,9 +256,9 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         </div>
         <ActionBar missing={!origen ? "Selecciona el origen de la venta para continuar." : !pdfFiles.length ? "Sube el PDF del pedido para continuar."
           : separado && !separadoLimite ? "Pon la fecha límite del separado para continuar."
-          : separado && !paymentSummary(order?.payment).total ? "Es un separado: escribe el valor del pedido en el panel de Pago para continuar." : null}
+          : !paymentSummary(order?.payment).total ? "Escribe el valor del pedido en el panel de Pago para continuar." : null}
           note={preventa ? "Al finalizar, el pedido quedará en stand by hasta que llegue la mercancía." : null}>
-          {finishBtn(!pdfFiles.length || !origen || (separado && (!separadoLimite || !paymentSummary(order?.payment).total)), () => ({ ...pdfData(pdfFiles), rutPath: rutPath || null, origen, preventa,
+          {finishBtn(!pdfFiles.length || !origen || !paymentSummary(order?.payment).total || (separado && !separadoLimite), () => ({ ...pdfData(pdfFiles), rutPath: rutPath || null, origen, preventa,
             ...(separado ? { separado: true, separadoLimite } : {}), observaciones: observaciones.trim() || null }))}
         </ActionBar>
       </div>
