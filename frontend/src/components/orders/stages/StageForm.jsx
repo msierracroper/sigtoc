@@ -6,7 +6,8 @@ import { STAGES } from "../../../constants/stages";
 import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
 import MultiPdfUploader from "../../documents/MultiPdfUploader";
-import { orderPdfs, pdfData, guideFiles, guideData } from "../../../utils/orderFiles";
+import { orderPdfs, pdfData, guideFiles, guideData, guideNumbers, guideNumbersData } from "../../../utils/orderFiles";
+import GuideNumbersEditor from "./GuideNumbersEditor";
 import { CUSTOMER_PENDING_MESSAGE } from "../../../utils/customers";
 import { isSeparado, separadoInfo, todayCO, SEPARADO_UNPAID_MESSAGE } from "../../../utils/separado";
 import { paymentSummary } from "../../../utils/payment";
@@ -148,7 +149,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const [factura, setFactura] = useState(d.factura ?? "");
   const [modoEntrega, setModoEntrega] = useState(d.modoEntrega ?? "guia");
   const [transportadora, setTransportadora] = useState(d.transportadora ?? "");
-  const [guiaNumero, setGuiaNumero] = useState(d.guiaNumero ?? "");
+  const [guiaNumeros, setGuiaNumeros] = useState(() => { const n = guideNumbers(d); return n.length ? n : [""]; });
   const [guiaFiles, setGuiaFiles] = useState(() => guideFiles(d));
   const [observacion, setObservacion] = useState(d.observacion ?? "");
   const [destino, setDestino] = useState(d.destino ?? null);
@@ -162,7 +163,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
   const draft = stageId === 1 ? { origen, preventa, separado, separadoLimite: separado ? separadoLimite : "", ...pdfData(pdfFiles), rutPath, observaciones }
     : stageId === 2 ? { items, sinSerial }
     : stageId === 3 ? { factura }
-    : { modoEntrega, transportadora, guiaNumero, ...guideData(guiaFiles), observacion, destino, flete, contraentrega };
+    : { modoEntrega, transportadora, guiaNumeros, guiaNumero: guideNumbersData(guiaNumeros).guiaNumero, ...guideData(guiaFiles), observacion, destino, flete, contraentrega };
   const draftKey = JSON.stringify(draft);
   const lastSaved = useRef(draftKey); // en el primer render el formulario es igual a lo guardado
   const pending = useRef(null);
@@ -312,10 +313,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         <div className="space-y-3">
           <CarrierSelect value={transportadora} onChange={setTransportadora} carriers={carriers} />
           {onSetPickup && <PickupToggle pickup={pickup} transportadora={transportadora} onSetPickup={onSetPickup} />}
-          <div>
-            <label className="label" htmlFor="guia">Número de guía <span className="text-ink3 font-normal">(opcional)</span></label>
-            <input id="guia" value={guiaNumero} onChange={(e) => setGuiaNumero(e.target.value)} placeholder="Ej: 700012345678" className="field" />
-          </div>
+          <GuideNumbersEditor rows={guiaNumeros} setRows={setGuiaNumeros} />
           <GuideUploader orderId={orderId} required files={guiaFiles} onChange={setGuiaFiles} currentUser={currentUser} />
           <DestinationFields value={destino} onChange={setDestino} />
           <FreightField value={flete} onChange={setFlete} />
@@ -328,7 +326,7 @@ export default function StageForm({ order, orderId, stageId, onFinalize, origins
         : missingDestination ? (destino?.mpioCod === "otro" ? "Escribe el nombre del lugar de destino para cerrar el pedido." : "Selecciona el departamento y la ciudad de destino para cerrar el pedido.")
         : missingFreight ? "Escribe el valor del flete para cerrar el pedido."
         : separadoUnpaid ? SEPARADO_UNPAID_MESSAGE : null}>
-        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight || separadoUnpaid, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, guiaNumero: isGuide ? guiaNumero.trim() || null : null, ...guideData(isGuide ? guiaFiles : []),
+        {finishBtn(missingCarrier || missingGuide || missingDestination || missingFreight || separadoUnpaid, () => ({ modo: modoEntrega, transportadora: isGuide ? transportadora : null, ...guideNumbersData(isGuide ? guiaNumeros : []), ...guideData(isGuide ? guiaFiles : []),
           destino: isGuide ? { ...destino, ciudad: destino.ciudad.trim(), otraCiudad: destino.mpioCod === "otro" } : null,
           flete: isGuide ? Number(flete) : null,
           contraentrega: isGuide ? contraentrega : false,

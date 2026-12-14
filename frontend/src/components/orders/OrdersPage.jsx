@@ -55,7 +55,8 @@ function matchesSearch(o, q) {
   if (!q) return true;
   const seriales = o.stages?.[2]?.data?.seriales || o.stages?.[2]?.data?.serialesList?.join(" ") || ""; // incluye referencias ("BOC 7012…")
   const origen = o.stages?.[1]?.data?.origen || "";
-  return `${o.id} ${o.cliente} ${seriales} ${origen}`.toLowerCase().includes(q.toLowerCase());
+  const guias = o.stages?.[4]?.data?.guiaNumero || o.stages?.[4]?.draft?.guiaNumero || "";
+  return `${o.id} ${o.cliente} ${seriales} ${origen} ${guias}`.toLowerCase().includes(q.toLowerCase());
 }
 
 function inTab(o, sla, tab, searching = false) {
@@ -302,7 +303,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
           <label className="flex-1 min-w-0 md:max-w-[420px] h-11 sm:h-8 rounded-lg flex items-center gap-2 px-2.5 text-ink3 shadow-[inset_0_0_0_1px_#E3E3E3] focus-within:shadow-[inset_0_0_0_2px_#005BD3]">
             <Search size={16} className="flex-none" />
             <input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Buscar o escanear pedido"
-              aria-label="Buscar por pedido, cliente o serial" title="Busca por número de pedido, cliente o serial"
+              aria-label="Buscar por pedido, cliente, serial o guía" title="Busca por número de pedido, cliente, serial o número de guía"
               className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink3 min-w-0" />
           </label>
           <button onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}

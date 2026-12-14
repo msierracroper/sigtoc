@@ -1,7 +1,7 @@
 import { itemsFromData, itemLabel, isNoSerial } from "./items";
 import { deliveryLabel } from "../constants/delivery";
 import { fmtCOP } from "./format";
-import { orderPdfs, pdfName, guideFiles, guideName } from "./orderFiles";
+import { orderPdfs, pdfName, guideFiles, guideName, guideNumbers } from "./orderFiles";
 import { destinationText } from "../components/orders/stages/DestinationFields";
 
 // Describe qué cambió al editar una etapa ya finalizada, campo por campo, para la auditoría.
@@ -65,7 +65,10 @@ export function describeStageChanges(stageId, before = {}, after = {}) {
   } else if (stageId === 4) {
     if ((before.modo || "guia") !== (after.modo || "guia")) out.push(`Modo de entrega: ${shown(deliveryLabel(before.modo))} → ${shown(deliveryLabel(after.modo))}`);
     field(out, "Transportadora", before.transportadora, after.transportadora);
-    field(out, "Número de guía", before.guiaNumero, after.guiaNumero);
+    const bn = guideNumbers(before).map((n) => String(n).trim()).filter(Boolean), an = guideNumbers(after).map((n) => String(n).trim()).filter(Boolean);
+    const addedN = an.filter((n) => !bn.includes(n)), removedN = bn.filter((n) => !an.includes(n));
+    if (addedN.length) out.push(`${addedN.length > 1 ? "Guías agregadas" : "Guía agregada"}: ${addedN.join(", ")}`);
+    if (removedN.length) out.push(`${removedN.length > 1 ? "Guías quitadas" : "Guía quitada"}: ${removedN.join(", ")}`);
     guideList(out, before, after, true);
     field(out, "Observación", before.observacion, after.observacion);
     field(out, "Destino", destinationText(before.destino), destinationText(after.destino));
@@ -114,6 +117,12 @@ export function describeDraftChanges(stageId, before = {}, after = {}) {
     if (bm !== am) out.push(`modo de entrega: ${deliveryLabel(am)}`);
     if ((before.transportadora || "") !== (after.transportadora || "") && after.transportadora) out.push(`transportadora: ${after.transportadora}`);
     guideList(out, before, after, false);
+    // números de guía ya completos (la última fila es la que se está escribiendo/escaneando)
+    const settled = (d) => (Array.isArray(d?.guiaNumeros) ? d.guiaNumeros.slice(0, -1) : []).map((n) => String(n || "").trim()).filter(Boolean);
+    const sb = settled(before), sa = settled(after);
+    const gAdd = sa.filter((n) => !sb.includes(n)), gRem = sb.filter((n) => !sa.includes(n));
+    if (gAdd.length) out.push(`${gAdd.length > 1 ? "guías agregadas" : "guía agregada"}: ${gAdd.join(", ")}`);
+    if (gRem.length) out.push(`${gRem.length > 1 ? "guías quitadas" : "guía quitada"}: ${gRem.join(", ")}`);
     const dest = (d) => (d?.dptoCod && d?.mpioCod && d.mpioCod !== "otro" ? destinationText(d) : "");
     if (dest(before.destino) !== dest(after.destino) && dest(after.destino)) out.push(`destino: ${dest(after.destino)}`);
     if (!!before.contraentrega !== !!after.contraentrega) out.push(after.contraentrega ? "marcado pago contra entrega" : "desmarcado pago contra entrega");
@@ -144,7 +153,8 @@ export function describeStageData(stageId, d = {}) {
     out.push(`Modo de entrega: ${deliveryLabel(d.modo)}`);
     if ((d.modo || "guia") === "guia") {
       if (d.transportadora) out.push(`Transportadora: ${d.transportadora}`);
-      if (d.guiaNumero) out.push(`Guía: ${d.guiaNumero}`);
+      const nums = guideNumbers(d).filter((n) => String(n).trim());
+      if (nums.length) out.push(nums.length > 1 ? `Guías (${nums.length}): ${nums.join(", ")}` : `Guía: ${nums[0]}`);
       const guias = guideFiles(d);
       out.push(guias.length ? `Guía y rótulo (${guias.length}): ${guias.map((f, i) => guideName(f, i)).join(", ")}` : "Sin guía y rótulo");
       if (d.destino) out.push(`Destino: ${destinationText(d.destino)}`);

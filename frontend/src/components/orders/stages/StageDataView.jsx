@@ -1,6 +1,6 @@
 import React from "react";
 import DocLink from "../../documents/DocLink";
-import { orderPdfs, pdfName, guideFiles, guideName } from "../../../utils/orderFiles";
+import { orderPdfs, pdfName, guideFiles, guideName, guideNumbers } from "../../../utils/orderFiles";
 import { itemsFromData } from "../../../utils/items";
 import { fmtShort, shortUser, fmtCOP } from "../../../utils/format";
 import { destinationText } from "./DestinationFields";
@@ -61,7 +61,9 @@ export default function StageDataView({ stageId, data }) {
           {data.recogidoSinGuia && (
             <p className="text-[12.5px] text-ink2 num">Recogido antes de recibir la guía: {fmtShort(data.recogidoSinGuia.at)} · marcado por {shortUser(data.recogidoSinGuia.by)}</p>
           )}
-          <p><span className="text-ink2">Número de guía: </span>{data.guiaNumero || "—"}</p>
+          {(() => { const n = guideNumbers(data).filter((x) => String(x).trim()); return (
+            <p><span className="text-ink2">{n.length > 1 ? `Números de guía (${n.length}): ` : "Número de guía: "}</span>{n.length ? n.join(", ") : "—"}</p>
+          ); })()}
           {guideFiles(data).length === 0 ? <DocLink label="Guía y rótulo" path={null} />
             : guideFiles(data).map((f, i, all) => <DocLink key={f.path} label={guideName(f, all.length > 1 ? i : undefined)} path={f.path} />)}
           {data.destino && <p><span className="text-ink2">Destino: </span>{destinationText(data.destino)}{data.destino.otraCiudad && <span className="text-ink2"> (no está en la lista del DANE)</span>}</p>}

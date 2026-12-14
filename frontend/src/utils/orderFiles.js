@@ -26,3 +26,16 @@ export function guideName(f, i) { return f.name || (i === undefined ? "Guía y r
 export function guideData(files) {
   return { guiaFiles: files, guiaFilePath: files[0]?.path || null };
 }
+
+// Números de guía (Despacho): una transportadora puede generar varias guías (una por caja).
+// Formato: data.guiaNumeros = ["700…", "700…"]; data.guiaNumero = los mismos unidos con ", "
+// (compatibilidad con pedidos anteriores, que tenían un solo número).
+export function guideNumbers(data) {
+  if (Array.isArray(data?.guiaNumeros)) return data.guiaNumeros;
+  return data?.guiaNumero ? [data.guiaNumero] : [];
+}
+
+export function guideNumbersData(rows) {
+  const list = (rows || []).map((n) => String(n || "").trim()).filter(Boolean);
+  return { guiaNumeros: list, guiaNumero: list.join(", ") || null };
+}

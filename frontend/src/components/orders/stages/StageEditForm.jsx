@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import Button from "../../ui/Button";
 import PdfUploader from "../../documents/PdfUploader";
 import MultiPdfUploader from "../../documents/MultiPdfUploader";
-import { orderPdfs, pdfData, guideFiles, guideData } from "../../../utils/orderFiles";
+import { orderPdfs, pdfData, guideFiles, guideData, guideNumbers, guideNumbersData } from "../../../utils/orderFiles";
+import GuideNumbersEditor from "./GuideNumbersEditor";
 import GuideUploader from "../../documents/GuideUploader";
 import SerialListEditor from "./SerialListEditor";
 import { DeliveryModePicker, OriginSelect, CarrierSelect, ObservationField } from "./StageForm";
@@ -27,7 +28,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
   const [items, setItems] = useState(() => { const it = itemsFromData(data); return it.length ? it : [emptyItem()]; });
   const [factura, setFactura] = useState(data?.factura || "");
   const [modo, setModo] = useState(data?.modo || "guia");
-  const [guiaNumero, setGuiaNumero] = useState(data?.guiaNumero || "");
+  const [guiaNumeros, setGuiaNumeros] = useState(() => { const n = guideNumbers(data); return n.length ? n : [""]; });
   const [guiaFiles, setGuiaFiles] = useState(() => guideFiles(data));
   const [observacion, setObservacion] = useState(data?.observacion || "");
   const [destino, setDestino] = useState(data?.destino || null);
@@ -43,7 +44,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
     else if (stageId === 3) onSave({ factura });
     else {
       const guia = modo === "guia";
-      onSave({ ...data, modo, transportadora: guia ? transportadora || null : null, guiaNumero: guia ? guiaNumero.trim() || null : null,
+      onSave({ ...data, modo, transportadora: guia ? transportadora || null : null, ...guideNumbersData(guia ? guiaNumeros : []),
         ...guideData(guia ? guiaFiles : []), observacion: modo === "domicilio" ? observacion.trim() || null : null,
         destino: guia && destino?.dptoCod ? { ...destino, ciudad: (destino.ciudad || "").trim(), otraCiudad: destino.mpioCod === "otro" } : null,
         flete: guia && String(flete ?? "") !== "" ? Number(flete) : null, contraentrega: guia ? contraentrega : false });
@@ -106,10 +107,7 @@ export default function StageEditForm({ orderId, stageId, data, cliente: cliente
           {modo === "guia" && (
             <>
               <CarrierSelect value={transportadora} onChange={setTransportadora} carriers={carriers} />
-              <div>
-                <label className="label" htmlFor="guia-edit">Número de guía</label>
-                <input id="guia-edit" value={guiaNumero} onChange={(e) => setGuiaNumero(e.target.value)} className="field" />
-              </div>
+              <GuideNumbersEditor rows={guiaNumeros} setRows={setGuiaNumeros} idPrefix="guia-edit" />
               <GuideUploader orderId={orderId} required files={guiaFiles} onChange={setGuiaFiles} currentUser={currentUser} />
               <DestinationFields idPrefix="destino-edit" value={destino} onChange={setDestino} />
               <FreightField id="flete-edit" value={flete} onChange={setFlete} />
