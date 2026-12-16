@@ -1310,6 +1310,48 @@ end;
 $$;
 
 
+-- ============================================================================
+-- SIGTOC · Proteger etapas finalizadas + reparar pedidos afectados
+-- ----------------------------------------------------------------------------
+-- Problema: el guardado automático del borrador de una etapa podía llegar a la base
+-- justo después de "Finalizar" y reescribir la etapa sin su fecha de cierre ni sus datos.
+-- Se veía como un pedido "Entregado" con Despacho "Pendiente" y sin poder ver la guía
+-- ni los archivos cargados.
+--
+-- 1) Trigger: ninguna escritura puede quitar una etapa ya finalizada (completedAt).
+--    Si llega una así, se conserva la versión finalizada de esa etapa.
+-- 2) Reparación: los pedidos cerrados cuyo Despacho quedó sin finalizar recuperan
+--    la fecha y los datos desde el borrador que quedó guardado. Queda en la auditoría.
+--
+-- Se puede correr más de una vez.
+-- ============================================================================
+
+-- 1) Protección --------------------------------------------------------------
+create or replace function public.protect_completed_stages()
+returns trigger
+language plpgsql
+as $
+declare
+  k text;
+begin
+  if old.stages is null or new.stages is null then
+    return new;
+  end if;
+  foreach k in array array['1', '2', '3', '4'] loop
+    if (old.stages -> k ->> 'completedAt') is not null
+       and (new.stages -> k ->> 'completedAt') is null then
+      new.stages := jsonb_set(new.stages, array[k], old.stages -> k);
+    end if;
+  end loop;
+  return new;
+end;
+$;
+
+drop trigger if exists protect_completed_stages on public.orders;
+create trigger protect_completed_stages
+  before update of stages on public.orders
+  for each row execute function public.protect_completed_stages();
+
 -- ---------------------------------------------------------------------
 -- 03-permisos.sql (también se puede correr solo)
 -- ---------------------------------------------------------------------

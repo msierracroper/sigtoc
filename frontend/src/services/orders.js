@@ -129,9 +129,18 @@ export async function removeRut(order, userEmail) {
   return { error };
 }
 
-// Completa la etapa activa y arranca la siguiente (o cierra el pedido en la etapa 4)
-export async function finalizeStage(order, stageId, data, userEmail) {
+// Completa la etapa activa y arranca la siguiente (o cierra el pedido en la etapa 4).
+// Parte de lo guardado en la base (no de la copia en pantalla), para no pisar borradores, pagos o
+// auditoría que se hayan guardado un instante antes.
+export async function finalizeStage(staleOrder, stageId, data, userEmail) {
   const ts = nowIso();
+  const { data: fresh, error: readError } = await supabase.from("orders")
+    .select("stages, audit_log, whatsapp_log, status, current_stage, payment").eq("id", staleOrder.id).single();
+  if (readError) return { error: readError };
+  if (fresh.status !== "abierto" || fresh.current_stage !== stageId || fresh.stages?.[stageId]?.completedAt) {
+    return { error: { code: "stale", message: "Esta etapa ya fue finalizada o el pedido cambió. Actualiza la página." } };
+  }
+  const order = { ...staleOrder, ...fresh, audit_log: fresh.audit_log || [], whatsapp_log: fresh.whatsapp_log || [] };
   const stageRest = { ...order.stages[stageId] };
   delete stageRest.draft; // el borrador ya no hace falta al finalizar
   delete stageRest.claim; // al finalizar, el pedido deja de estar tomado
@@ -194,17 +203,20 @@ export async function claimOrder(orderId, take) {
   return { error, takenBy: m ? m[1] : null, notInstalled: /PGRST202|claim_order/.test(msg) && !m && !/NOT_OPEN|NOT_FOUND/.test(msg) };
 }
 
+// Siempre parte de lo guardado en la base: si la etapa ya se finalizó (o el pedido se cerró) no escribe nada,
+// para que un borrador que llega tarde no borre la etapa finalizada.
 export async function saveStageDraft(order, stageId, draft, userEmail) {
   const ts = nowIso();
-  const stages = { ...order.stages, [stageId]: { ...order.stages[stageId], draft: { ...draft, savedAt: ts } } };
-  const changes = userEmail ? describeDraftChanges(stageId, order.stages[stageId]?.draft, draft) : [];
+  const { data: fresh, error: readError } = await supabase.from("orders")
+    .select("stages, audit_log, status, current_stage").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  if (fresh.status !== "abierto" || fresh.current_stage !== stageId || fresh.stages?.[stageId]?.completedAt) return { error: null, skipped: true };
+  const stages = { ...fresh.stages, [stageId]: { ...fresh.stages[stageId], draft: { ...draft, savedAt: ts } } };
+  const changes = userEmail ? describeDraftChanges(stageId, fresh.stages[stageId]?.draft, draft) : [];
   if (!changes.length) {
     const { error } = await supabase.from("orders").update({ stages }).eq("id", order.id);
     return { error, stages };
   }
-  // Hay algo para la auditoría: se parte de la auditoría guardada más reciente (otros pueden estar escribiendo)
-  const { data: fresh, error: readError } = await supabase.from("orders").select("audit_log").eq("id", order.id).single();
-  if (readError) return { error: readError };
   const text = changes.join("; ");
   const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: `${STAGES[stageId - 1].name} (en curso): ${text.charAt(0).toUpperCase()}${text.slice(1)}.` }];
   const { error } = await supabase.from("orders").update({ stages, audit_log }).eq("id", order.id);

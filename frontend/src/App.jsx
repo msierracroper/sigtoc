@@ -297,10 +297,18 @@ export default function App() {
   }
 
   // Borrador de la etapa activa (guardado automático, sin aviso; solo avisa si falla)
+  // Guardados de borrador en curso: al finalizar una etapa se espera a que terminen (si no, un borrador que
+  // llega tarde podría pisar la etapa recién finalizada).
+  const draftSaves = useRef(new Set());
   async function handleSaveDraft(orderId, stageId, draft) {
     const order = ordersRef.current.find((o) => o.id === orderId);
     if (!order || order.status !== "abierto" || order.current_stage !== stageId) return { error: null };
-    const { error, stages, audit_log } = await ordersApi.saveStageDraft(order, stageId, draft, session.user.email);
+    const job = ordersApi.saveStageDraft(order, stageId, draft, session.user.email);
+    draftSaves.current.add(job);
+    let result;
+    try { result = await job; } finally { draftSaves.current.delete(job); }
+    const { error, stages, audit_log, skipped } = result;
+    if (skipped) return { error: null };
     if (!error) setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, stages, ...(audit_log ? { audit_log } : {}) } : o)));
     return { error };
   }
@@ -392,8 +400,9 @@ export default function App() {
         return;
       }
     }
+    await Promise.allSettled([...draftSaves.current]); // que termine cualquier borrador en vuelo
     const { error } = await ordersApi.finalizeStage(order, stageId, data, session.user.email);
-    if (error) { notify(SAVE_ERROR, "error"); return; }
+    if (error) { notify(error.code === "stale" ? error.message : SAVE_ERROR, "error"); await loadOrders(); return; }
     await loadOrders();
     notify(stageId === 1 && data.preventa
       ? `Etapa Ingreso finalizada: ${order.id} queda en stand by hasta que llegue la mercancía (preventa).`
