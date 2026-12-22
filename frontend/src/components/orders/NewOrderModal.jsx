@@ -1,5 +1,7 @@
 import React, { useId, useMemo, useState } from "react";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Plus, FileText, X, Upload } from "lucide-react";
+import { MAX_UPLOAD_MB } from "../../utils/image";
+import { FilePickButton } from "../documents/FileSlot";
 import { normalize } from "../../utils/search";
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
@@ -68,18 +70,58 @@ function CustomerCombobox({ value, onChange, customers, onEnterWithoutList }) {
   );
 }
 
+// PDF del pedido (obligatorio al crear): se eligen aquí y se suben apenas se crea el pedido
+function PdfPicker({ files, setFiles }) {
+  const [error, setError] = useState("");
+  function onFile(e) {
+    const picked = [...(e.target.files || [])];
+    e.target.value = "";
+    const ok = [], bad = [];
+    for (const f of picked) {
+      if (f.type && f.type !== "application/pdf") bad.push(`${f.name}: debe ser PDF`);
+      else if (f.size > MAX_UPLOAD_MB * 1024 * 1024) bad.push(`${f.name}: pesa más de ${MAX_UPLOAD_MB} MB`);
+      else if (!files.some((x) => x.name === f.name && x.size === f.size)) ok.push(f);
+    }
+    if (ok.length) setFiles([...files, ...ok]);
+    setError(bad.join(" · "));
+  }
+  return (
+    <div className="mt-4">
+      <p className="label">PDF del pedido <span className="text-crit">*</span></p>
+      {files.length > 0 && (
+        <ul className="mb-2 divide-y divide-line2 rounded-xl shadow-[inset_0_0_0_1px_#E3E3E3] px-3">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex items-center gap-2 py-2 text-[13.5px]">
+              <FileText size={15} className="text-ink2 flex-none" />
+              <span className="truncate flex-1" title={f.name}>{f.name}</span>
+              <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={`No subir ${f.name}`}
+                className="w-8 h-8 rounded-lg grid place-items-center text-ink2 hover:bg-surface2"><X size={15} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FilePickButton accept="application/pdf" onFile={onFile} variant="secondary" icon={files.length ? Plus : Upload} multiple>
+        {files.length ? "Agregar otro PDF" : "Elegir PDF del pedido"}
+      </FilePickButton>
+      {error ? <p className="text-[12.5px] text-crit mt-1.5" role="alert">{error}</p>
+        : <p className="text-[12.5px] text-ink2 mt-1.5">Obligatorio. Puedes elegir varios; se suben al crear el pedido.</p>}
+    </div>
+  );
+}
+
 export default function NewOrderModal({ onClose, onCreate, customers }) {
   const [cliente, setCliente] = useState("");
+  const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
 
   async function submit(e) {
     e?.preventDefault();
     const typed = cliente.replace(/\s+/g, " ").trim();
-    if (!typed) return;
+    if (!typed || !files.length) return;
     // Si ya existe (aunque se haya escrito con otras mayúsculas o sin tildes), se usa el nombre guardado
     const existing = customers?.find((c) => normalize(c.name) === normalize(typed));
     setBusy(true);
-    await onCreate(existing ? existing.name : typed, !existing);
+    await onCreate(existing ? existing.name : typed, !existing, files);
     setBusy(false);
   }
 
@@ -87,10 +129,11 @@ export default function NewOrderModal({ onClose, onCreate, customers }) {
     <Modal title="Crear pedido" onClose={onClose}
       footer={<>
         <Button onClick={onClose}>Cancelar</Button>
-        <Button variant="primary" onClick={submit} disabled={!cliente.trim()} busy={busy}>Crear pedido</Button>
+        <Button variant="primary" onClick={submit} disabled={!cliente.trim() || !files.length} busy={busy}>Crear pedido</Button>
       </>}>
       <form onSubmit={submit}>
         <CustomerCombobox value={cliente} onChange={setCliente} customers={customers} onEnterWithoutList={submit} />
+        <PdfPicker files={files} setFiles={setFiles} />
         <p className="text-[12.5px] text-ink2 mt-3">El pedido empieza en Ingreso y su SLA corre desde ahora, con los límites de la configuración global.</p>
       </form>
     </Modal>

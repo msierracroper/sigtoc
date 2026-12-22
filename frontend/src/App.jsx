@@ -3,6 +3,8 @@ import { DEFAULT_SLA, STAGES } from "./constants/stages";
 import { slaStatus, isAtRisk, activePause } from "./utils/sla";
 import * as auth from "./services/auth";
 import * as ordersApi from "./services/orders";
+import { uploadOrderPdfFile } from "./services/storage";
+import { pdfData } from "./utils/orderFiles";
 import { fetchSlaSettings, saveSlaSettings, fetchBusinessHours, saveBusinessHours } from "./services/settings";
 import { setBusinessHours, getBusinessHours } from "./utils/businessHours";
 import { subscribeToChanges } from "./services/realtime";
@@ -233,13 +235,23 @@ export default function App() {
     notify("Configuración de SLA guardada.");
   }
 
-  async function handleCreate(cliente, isNewCustomer) {
+  async function handleCreate(cliente, isNewCustomer, pdfs = []) {
     const { id, error } = await ordersApi.createOrder({ cliente, user: session.user, slaSettings, existingCount: orders.length });
     if (error) { notify(SAVE_ERROR, "error"); return; }
     // El cliente nuevo queda guardado para los próximos pedidos (si falla, el pedido ya está creado)
     if (isNewCustomer) ensureCustomer(cliente, session.user.id).then(loadCustomers);
+    // PDF del pedido elegidos al crear: se suben y quedan en el Ingreso (con su línea en la auditoría)
+    const uploaded = [];
+    let failed = 0;
+    for (const f of pdfs) {
+      const { path, error: upError } = await uploadOrderPdfFile(id, f);
+      if (upError) failed += 1;
+      else uploaded.push({ path, name: f.name, at: new Date().toISOString(), by: session.user.email });
+    }
+    if (uploaded.length) await ordersApi.saveStageDraft({ id }, 1, pdfData(uploaded), session.user.email);
     await refreshOrder(id); setShowNewOrder(false); openOrder(id);
-    notify(`Pedido ${id} creado. Sube el PDF del pedido para avanzar.`);
+    if (failed) notify(`Pedido ${id} creado, pero ${failed === pdfs.length ? "no se pudo subir el PDF" : `no se pudieron subir ${failed} PDF`}. Súbelo en Ingreso.`, "error");
+    else notify(`Pedido ${id} creado con ${uploaded.length > 1 ? `${uploaded.length} PDF` : "su PDF"}.`);
   }
 
   async function handleCancelOrder(reason) {
