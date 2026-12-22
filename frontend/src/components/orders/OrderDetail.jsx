@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ChevronLeft, CheckCircle2, AlertTriangle, ClipboardList, Bell, Hourglass, PackageCheck, PauseCircle, PlayCircle, Moon } from "lucide-react";
 import { STAGES } from "../../constants/stages";
 import { fmtShort, fmtMinutes, fmtElapsed, shortUser, userLabel, fmtCOP } from "../../utils/format";
@@ -16,6 +16,7 @@ import { separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import CustomerPanel from "./CustomerPanel";
 import OrderDataSummary from "./OrderDataSummary";
 import { permsFor, BILLING_ONLY_MESSAGE } from "../../utils/permissions";
+import { fetchWhatsappLog } from "../../services/orders";
 
 // Stand by: el pedido está quieto en su etapa y el SLA congelado hasta que alguien lo reanude.
 // La preventa es un stand by automático al finalizar Ingreso.
@@ -95,6 +96,16 @@ function Stepper({ order, sla, onView }) {
 
 export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onChangeProofs, onPause, onResume, onSetPickup, onSaveDraft, onRemoveRut, onRemovePdf, customer, onConfirmCustomer, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
   const [viewingStage, setViewingStage] = useState(null);
+  // Centro de notificaciones: no viene con la lista de pedidos (ahorra transferencia); se descarga al abrir el
+  // pedido y otra vez cuando hay una acción nueva en la auditoría (no con cada guardado del borrador).
+  const [whatsappLog, setWhatsappLog] = useState(null);
+  const auditCount = order.audit_log?.length || 0;
+  useEffect(() => { setWhatsappLog(null); }, [order.id]);
+  useEffect(() => {
+    let alive = true;
+    fetchWhatsappLog(order.id).then((log) => { if (alive && log) setWhatsappLog(log); });
+    return () => { alive = false; };
+  }, [order.id, auditCount]);
   const sla = slaStatus(order, slaSettings, now);
   const stage = STAGES[order.current_stage - 1];
   const origen = order.stages[1]?.data?.origen;
@@ -195,7 +206,8 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
           <div className="card">
             <h3 className="flex items-center gap-2 px-4 pt-4 pb-2 font-semibold"><Bell size={16} className="text-ink2" /> Centro de notificaciones</h3>
             <ol className="px-4 pb-3 max-h-64 overflow-y-auto">
-              {order.whatsapp_log.slice().reverse().map((w, i) => (
+              {whatsappLog === null && <li className="py-2 text-[13px] text-ink2">Cargando…</li>}
+              {(whatsappLog || []).slice().reverse().map((w, i) => (
                 <li key={i} className="py-2 border-b border-line2 last:border-0 text-[13px]">
                   <p>{w.text}</p>
                   <p className="text-[12px] text-ink2 mt-0.5 num">{fmtShort(w.ts)}</p>

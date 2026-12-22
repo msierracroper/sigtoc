@@ -16,15 +16,32 @@ function makeOrderId(existingCount) {
 }
 
 // Devuelve null si falla
+// Columnas que usa la lista de pedidos. No incluye whatsapp_log (el centro de notificaciones de cada pedido):
+// solo se ve en el detalle y se descarga al abrirlo (fetchWhatsappLog). Ahorra transferencia del plan de Supabase.
+const LIST_COLUMNS = "id, cliente, created_at, created_by, created_by_email, status, current_stage, sla_config, stages, audit_log, updated_at, cancel_info, payment";
+
+export async function fetchWhatsappLog(orderId) {
+  const { data, error } = await supabase.from("orders").select("whatsapp_log").eq("id", orderId).single();
+  if (error) return null;
+  return data?.whatsapp_log || [];
+}
+
+// Auditoría y notificaciones guardadas, para agregar una línea sin pisar lo que otros acaban de escribir
+async function freshLogs(orderId) {
+  const { data, error } = await supabase.from("orders").select("audit_log, whatsapp_log").eq("id", orderId).single();
+  if (error) return { error };
+  return { audit_log: data.audit_log || [], whatsapp_log: data.whatsapp_log || [] };
+}
+
 export async function fetchOrders() {
-  const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: true });
+  const { data, error } = await supabase.from("orders").select(LIST_COLUMNS).order("created_at", { ascending: true });
   if (error) return null;
   return data || [];
 }
 
 // Solo algunos pedidos (los que cambiaron): mucho más liviano que volver a traerlos todos
 export async function fetchOrdersByIds(ids) {
-  const { data, error } = await supabase.from("orders").select("*").in("id", ids);
+  const { data, error } = await supabase.from("orders").select(LIST_COLUMNS).in("id", ids);
   if (error) return null;
   return data || [];
 }
@@ -63,11 +80,13 @@ export async function cancelOrder(order, reason, userEmail) {
   const stages = pauses?.length && !pauses[pauses.length - 1].until
     ? { ...order.stages, [n]: { ...order.stages[n], pauses: [...pauses.slice(0, -1), { ...pauses[pauses.length - 1], until: ts, resumedBy: userEmail }] } }
     : order.stages;
-  const audit_log = [...order.audit_log, {
+  const logs = await freshLogs(order.id);
+  if (logs.error) return { error: logs.error };
+  const audit_log = [...logs.audit_log, {
     ts, user: userEmail,
     action: `Pedido cancelado en etapa ${order.current_stage} (${STAGES[order.current_stage - 1].name}). Motivo: ${reason}`,
   }];
-  const whatsapp_log = [...order.whatsapp_log, { ts, text: `Pedido ${order.id} cancelado: ${reason}` }];
+  const whatsapp_log = [...logs.whatsapp_log, { ts, text: `Pedido ${order.id} cancelado: ${reason}` }];
   const { error } = await supabase.from("orders")
     .update({ status: "cancelado", cancel_info, audit_log, whatsapp_log, stages })
     .eq("id", order.id);
@@ -239,10 +258,12 @@ export async function setPickupPending(order, pending, transportadora, userEmail
     ? { awaitingGuide: true, at: ts, by: userEmail, transportadora }
     : { ...prev, awaitingGuide: false, clearedAt: ts, clearedBy: userEmail };
   const stages = { ...order.stages, 4: { ...order.stages[4], pickup } };
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action: pending
+  const logs = await freshLogs(order.id);
+  if (logs.error) return { error: logs.error };
+  const audit_log = [...logs.audit_log, { ts, user: userEmail, action: pending
     ? `Pedido recogido por ${transportadora}; pendiente de recibir la guía.`
     : "Se desmarcó \"Recogido, pendiente de guía\"." }];
-  const whatsapp_log = pending ? [...order.whatsapp_log, { ts, text: `Pedido ${order.id} recogido por ${transportadora}. Guía pendiente.` }] : order.whatsapp_log;
+  const whatsapp_log = pending ? [...logs.whatsapp_log, { ts, text: `Pedido ${order.id} recogido por ${transportadora}. Guía pendiente.` }] : logs.whatsapp_log;
   const { error } = await supabase.from("orders").update({ stages, audit_log, whatsapp_log }).eq("id", order.id);
   return { error };
 }
@@ -253,8 +274,10 @@ export async function pauseOrder(order, reason, userEmail) {
   const n = order.current_stage;
   const stage = order.stages[n];
   const stages = { ...order.stages, [n]: { ...stage, pauses: [...(stage.pauses || []), { since: ts, until: null, reason, kind: "manual", by: userEmail }] } };
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action: `Pedido en stand by en etapa ${n} (${STAGES[n - 1].name}). Motivo: ${reason}` }];
-  const whatsapp_log = [...order.whatsapp_log, { ts, text: `Pedido ${order.id} en stand by: ${reason}` }];
+  const logs = await freshLogs(order.id);
+  if (logs.error) return { error: logs.error };
+  const audit_log = [...logs.audit_log, { ts, user: userEmail, action: `Pedido en stand by en etapa ${n} (${STAGES[n - 1].name}). Motivo: ${reason}` }];
+  const whatsapp_log = [...logs.whatsapp_log, { ts, text: `Pedido ${order.id} en stand by: ${reason}` }];
   const { error } = await supabase.from("orders").update({ stages, audit_log, whatsapp_log }).eq("id", order.id);
   return { error };
 }
@@ -271,8 +294,10 @@ export async function resumeOrder(order, userEmail) {
   const minutes = (new Date(ts) - new Date(open.since)) / 60000;
   const stages = { ...order.stages, [n]: { ...stage, pauses } };
   const what = open.kind === "preventa" ? "Llegó la mercancía de preventa; se reanuda Bodega" : "Pedido reanudado";
-  const audit_log = [...order.audit_log, { ts, user: userEmail, action: `${what}. Estuvo en stand by ${fmtMinutes(minutes)}.` }];
-  const whatsapp_log = [...order.whatsapp_log, { ts, text: open.kind === "preventa" ? `Llegó la mercancía del pedido ${order.id}. Pasa a Bodega.` : `Pedido ${order.id} reanudado.` }];
+  const logs = await freshLogs(order.id);
+  if (logs.error) return { error: logs.error };
+  const audit_log = [...logs.audit_log, { ts, user: userEmail, action: `${what}. Estuvo en stand by ${fmtMinutes(minutes)}.` }];
+  const whatsapp_log = [...logs.whatsapp_log, { ts, text: open.kind === "preventa" ? `Llegó la mercancía del pedido ${order.id}. Pasa a Bodega.` : `Pedido ${order.id} reanudado.` }];
   const { error } = await supabase.from("orders").update({ stages, audit_log, whatsapp_log }).eq("id", order.id);
   return { error };
 }
