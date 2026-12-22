@@ -34,7 +34,7 @@ import ChangePasswordModal from "./components/auth/ChangePasswordModal";
 
 // Modo tablero (TV): /tablero o /tablero?etapa=bodega
 const IS_BOARD = window.location.pathname.replace(/\/+$/, "") === "/tablero";
-const BOARD_REFRESH_MS = 30000; // respaldo: la TV recarga los pedidos aunque Realtime no esté activo
+const BOARD_REFRESH_MS = 5 * 60000; // respaldo: la TV recarga todo cada 5 min por si Realtime perdió algún cambio
 
 // Esqueleto mientras se valida la sesión: misma estructura que la app, sin saltos al cargar
 function LoadingShell() {
@@ -132,9 +132,45 @@ export default function App() {
     }
   }
 
+  // Carga completa: solo al entrar, al reconectar y como respaldo. Para los cambios del día a día se
+  // refresca únicamente el pedido que cambió (refreshOrders): traer todos los pedidos con su auditoría
+  // en cada cambio gastaba mucha transferencia del plan de Supabase y hacía lenta la app.
   async function loadOrders() {
     const data = await ordersApi.fetchOrders();
     if (data) { setOrders(data); setLastUpdate(Date.now()); }
+  }
+
+  async function refreshOrders(ids) {
+    const list = [...new Set(ids.filter(Boolean))];
+    if (!list.length) return;
+    const rows = await ordersApi.fetchOrdersByIds(list);
+    if (!rows) return;
+    // si en esos pedidos se confirmó (o desconfirmó) un cliente en el sistema contable, se recargan los clientes
+    const prevById = new Map(ordersRef.current.map((o) => [o.id, o]));
+    const customerChanged = rows.some((r) => (r.audit_log || []).slice((prevById.get(r.id)?.audit_log || []).length)
+      .some((e) => /sistema contable/.test(e.action || "")));
+    if (customerChanged && !IS_BOARD) loadCustomers();
+    setOrders((prev) => {
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const merged = prev.map((o) => byId.get(o.id) || o);
+      for (const r of rows) if (!prev.some((o) => o.id === r.id)) merged.push(r);
+      return merged.sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+    });
+    setLastUpdate(Date.now());
+  }
+  const refreshOrder = (id) => refreshOrders([id]);
+
+  // Cambios en vivo: se juntan los de un instante (ej. guardados del borrador) y se trae solo esos pedidos
+  const changedIds = useRef(new Set());
+  const changeTimer = useRef(null);
+  function onOrderChange(payload) {
+    if (payload?.eventType === "DELETE") { const id = payload.old?.id; if (id) setOrders((prev) => prev.filter((o) => o.id !== id)); return; }
+    const id = payload?.new?.id;
+    if (!id) { loadOrders(); return; }
+    if (payload.eventType === "INSERT" && !IS_BOARD) loadCustomers(); // un pedido nuevo puede traer un cliente nuevo
+    changedIds.current.add(id);
+    clearTimeout(changeTimer.current);
+    changeTimer.current = setTimeout(() => { const ids = [...changedIds.current]; changedIds.current.clear(); refreshOrders(ids); }, 400);
   }
 
   async function loadCustomers() {
@@ -162,9 +198,17 @@ export default function App() {
     loadSlaSettings();
     if (!IS_BOARD) { loadCatalog("origins"); loadCatalog("carriers"); loadCatalog("payments"); setRole(null); fetchMyRole(session.user.id).then(setRole); loadCustomers(); }
     fetchUserNames().then((m) => { setUserNames(m); setNamesLoaded((n) => n + 1); });
-    const unsubscribe = subscribeToChanges({ onOrders: () => { loadOrders(); if (!IS_BOARD) loadCustomers(); }, onSettings: loadSlaSettings });
+    const unsubscribe = subscribeToChanges({ onOrders: onOrderChange, onSettings: loadSlaSettings, onReconnect: () => { loadOrders(); if (!IS_BOARD) loadCustomers(); } });
     const poll = IS_BOARD ? setInterval(() => { loadOrders(); loadSlaSettings(); }, BOARD_REFRESH_MS) : null;
-    return () => { unsubscribe(); if (poll) clearInterval(poll); };
+    // al volver a la pestaña después de un rato (computador suspendido, otra ventana) se recarga todo una vez
+    let hiddenAt = null;
+    function onVisibility() {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 2 * 60000) loadOrders();
+      hiddenAt = null;
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { unsubscribe(); if (poll) clearInterval(poll); clearTimeout(changeTimer.current); document.removeEventListener("visibilitychange", onVisibility); };
   }, [session]);
 
   useOrderSounds({ orders, slaSettings, now, me: session?.user?.email, stage: IS_BOARD ? boardStageFromUrl() : null, loaded: !!session && lastUpdate !== null });
@@ -194,7 +238,7 @@ export default function App() {
     if (error) { notify(SAVE_ERROR, "error"); return; }
     // El cliente nuevo queda guardado para los próximos pedidos (si falla, el pedido ya está creado)
     if (isNewCustomer) ensureCustomer(cliente, session.user.id).then(loadCustomers);
-    await loadOrders(); setShowNewOrder(false); openOrder(id);
+    await refreshOrder(id); setShowNewOrder(false); openOrder(id);
     notify(`Pedido ${id} creado. Sube el PDF del pedido para avanzar.`);
   }
 
@@ -203,7 +247,7 @@ export default function App() {
     if (!order) return;
     const { error } = await ordersApi.cancelOrder(order, reason, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify(`Pedido ${order.id} cancelado.`);
   }
 
@@ -213,7 +257,7 @@ export default function App() {
     const { error, unchanged, version, fileError } = await ordersApi.editStage(order, stageId, newData, session.user.email, orderChanges);
     if (error) { notify(SAVE_ERROR, "error"); return false; }
     if (unchanged) { notify("No hay cambios que guardar."); return true; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     if (fileError) notify(`${STAGES[stageId - 1].name} editada (v${version}), pero un archivo quitado no se pudo eliminar del almacenamiento${fileError.code === "not_allowed" ? ": falta correr el script 20261215120000_sigtoc_cliente_contable.sql" : ""}.`, "error");
     else notify(`${STAGES[stageId - 1].name} editada: ahora en v${version}. El cambio quedó en la auditoría.`);
     return true;
@@ -225,7 +269,7 @@ export default function App() {
     if (!order) return false;
     const { error, notInstalled } = await confirmCustomer(order, confirmed, session.user.email);
     if (error) { notify(notInstalled ? "Falta correr en Supabase el script 20261215120000_sigtoc_cliente_contable.sql." : SAVE_ERROR, "error"); return false; }
-    await Promise.all([loadCustomers(), loadOrders()]);
+    await Promise.all([loadCustomers(), refreshOrder(selectedId)]);
     notify(confirmed ? `Cliente “${order.cliente}” confirmado: ya está creado en el sistema contable.` : `Se quitó la confirmación del cliente “${order.cliente}”.`);
     return true;
   }
@@ -239,7 +283,7 @@ export default function App() {
       notify(error.code === "not_allowed" ? "No se pudo eliminar el PDF: falta correr en Supabase el script 20261215120000_sigtoc_cliente_contable.sql (o tu rol no lo permite)." : SAVE_ERROR, "error");
       return false;
     }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify("PDF quitado y eliminado del almacenamiento.");
     return true;
   }
@@ -253,7 +297,7 @@ export default function App() {
       notify(error.code === "not_allowed" ? "No se pudo eliminar el RUT: falta correr en Supabase el script 20261214120000_sigtoc_delete_rut.sql (o tu rol no lo permite)." : SAVE_ERROR, "error");
       return false;
     }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify("RUT quitado y eliminado del almacenamiento.");
     return true;
   }
@@ -292,7 +336,7 @@ export default function App() {
     if (!order) return;
     const { error } = await ordersApi.setPickupPending(order, pending, transportadora, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify(pending ? `Registrado: ${order.id} recogido por ${transportadora}, guía pendiente.` : `Se desmarcó "recogido, pendiente de guía" en ${order.id}.`);
   }
 
@@ -320,13 +364,13 @@ export default function App() {
     const { error, payment } = await fn(order);
     if (error?.unchanged) return true;
     if (error) { notify(error.message && !error.code ? error.message : SAVE_ERROR, "error"); return false; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     const summary = paymentSummary(payment);
     const message = typeof okMessage === "function" ? okMessage(order) : okMessage;
     // Separado en espera de pago: si el pago quedó completo, sale del stand by de Despacho
     if (summary.paid && isSeparado(order) && order.current_stage === 4 && activePause(order)?.kind === "separado") {
       const { resumed } = await ordersApi.resumeSeparado(order.id);
-      if (resumed) { await loadOrders(); notify(`${message} Separado ${order.id} pagado completo: ya se puede despachar.`); return true; }
+      if (resumed) { await refreshOrder(selectedId); notify(`${message} Separado ${order.id} pagado completo: ya se puede despachar.`); return true; }
     }
     notify(summary.paid && !paymentSummary(order.payment).paid ? `${message} Pago de ${order.id} completo.` : message);
     return true;
@@ -346,7 +390,7 @@ export default function App() {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
     const { error, takenBy, notInstalled } = await ordersApi.claimOrder(order.id, take);
-    await loadOrders();
+    await refreshOrder(selectedId);
     if (error) {
       notify(takenBy
         ? (take ? `No se pudo tomar: ${shortUser(takenBy)} lo tomó primero.` : `Solo ${shortUser(takenBy)} o un administrador pueden liberarlo.`)
@@ -362,7 +406,7 @@ export default function App() {
     if (!order) return false;
     const { error } = await ordersApi.changePaymentProofs(order, change, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return false; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     return true;
   }
 
@@ -372,7 +416,7 @@ export default function App() {
     if (!order) return;
     const { error } = await ordersApi.pauseOrder(order, reason, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify(`Pedido ${order.id} en stand by: su SLA quedó congelado.`);
   }
 
@@ -382,7 +426,7 @@ export default function App() {
     if (activePause(order)?.kind === "separado" && !paymentSummary(order.payment).paid) { notify(SEPARADO_UNPAID_MESSAGE, "error"); return; }
     const { error } = await ordersApi.resumeOrder(order, session.user.email);
     if (error) { notify(SAVE_ERROR, "error"); return; }
-    await loadOrders();
+    await refreshOrder(selectedId);
     notify(`Pedido ${order.id} reanudado: el SLA de ${STAGES[order.current_stage - 1].short} sigue desde donde quedó.`);
   }
 
@@ -402,8 +446,8 @@ export default function App() {
     }
     await Promise.allSettled([...draftSaves.current]); // que termine cualquier borrador en vuelo
     const { error } = await ordersApi.finalizeStage(order, stageId, data, session.user.email);
-    if (error) { notify(error.code === "stale" ? error.message : SAVE_ERROR, "error"); await loadOrders(); return; }
-    await loadOrders();
+    if (error) { notify(error.code === "stale" ? error.message : SAVE_ERROR, "error"); await refreshOrder(selectedId); return; }
+    await refreshOrder(selectedId);
     notify(stageId === 1 && data.preventa
       ? `Etapa Ingreso finalizada: ${order.id} queda en stand by hasta que llegue la mercancía (preventa).`
       : stageId === 3 && isSeparado(order) && !paymentSummary(order.payment).paid ? `Facturación finalizada: el separado ${order.id} queda en espera hasta que el cliente termine de pagar.`

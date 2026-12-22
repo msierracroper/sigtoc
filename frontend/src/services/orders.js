@@ -22,6 +22,13 @@ export async function fetchOrders() {
   return data || [];
 }
 
+// Solo algunos pedidos (los que cambiaron): mucho más liviano que volver a traerlos todos
+export async function fetchOrdersByIds(ids) {
+  const { data, error } = await supabase.from("orders").select("*").in("id", ids);
+  if (error) return null;
+  return data || [];
+}
+
 export async function createOrder({ cliente, user, slaSettings, existingCount }) {
   const ts = nowIso();
   const id = makeOrderId(existingCount);
