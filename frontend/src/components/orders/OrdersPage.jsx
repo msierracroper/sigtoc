@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History, Calculator } from "lucide-react";
+
+// Cotizador de la tienda (se abre en otra pestaña)
+const COTIZADOR_URL = "https://cycsonido.com/pages/cotizador";
 import { isPendingPayment, pendingMethodsText, paymentSummary } from "../../utils/payment";
 import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import { stageClaim } from "../../utils/claim";
@@ -185,11 +188,16 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
     <div className="max-w-[1200px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
       <div className="flex items-center gap-3">
         <h1 className="text-[20px] font-bold tracking-tight">Pedidos</h1>
-        {onNew && (
-          <Button variant="primary" icon={Plus} onClick={onNew} className="ml-auto">
-            <span className="sm:hidden">Crear</span><span className="hidden sm:inline">Crear pedido</span>
+        <div className="ml-auto flex items-center gap-2">
+          <Button icon={Calculator} onClick={() => window.open(COTIZADOR_URL, "_blank", "noopener")}>
+            <span className="sm:hidden">Cotizador</span><span className="hidden sm:inline">Ir a cotizador</span>
           </Button>
-        )}
+          {onNew && (
+            <Button variant="primary" icon={Plus} onClick={onNew}>
+              <span className="sm:hidden">Crear</span><span className="hidden sm:inline">Crear pedido</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {atRisk.length > 0 && (
