@@ -34,7 +34,7 @@ import ChangePasswordModal from "./components/auth/ChangePasswordModal";
 
 // Modo tablero (TV): /tablero o /tablero?etapa=bodega
 const IS_BOARD = window.location.pathname.replace(/\/+$/, "") === "/tablero";
-const BOARD_REFRESH_MS = 5 * 60000; // respaldo: la TV recarga todo cada 5 min por si Realtime perdió algún cambio
+const BOARD_REFRESH_MS = 30 * 60000; // respaldo: la TV recarga todo cada 30 min por si Realtime perdió algún cambio (los cambios llegan en vivo)
 
 // Esqueleto mientras se valida la sesión: misma estructura que la app, sin saltos al cargar
 function LoadingShell() {
