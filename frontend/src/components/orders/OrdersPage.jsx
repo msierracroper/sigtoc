@@ -361,13 +361,15 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
         ) : (
           <>
             {/* Escritorio: tabla */}
-            <table className="w-full hidden md:table num">
+            <div className="hidden md:block overflow-x-auto">
+            <table className="w-full num">
               <thead>
                 <tr className="text-left text-[12px] font-semibold text-ink2 bg-surface2">
-                  {["Pedido", "Valor", "Etapa actual", "Tiempo en la etapa", "SLA", "Creado por", "Creado"].map((h) => (
-                    <th key={h} className="px-3.5 py-2.5 border-b border-line2 font-semibold whitespace-nowrap">{h}</th>
+                  {["Pedido", "Valor", "Etapa actual", "Tiempo en la etapa", "SLA"].map((h) => (
+                    <th key={h} className="px-3 py-2.5 border-b border-line2 font-semibold whitespace-nowrap">{h}</th>
                   ))}
-                  <th className="px-3.5 py-2.5 border-b border-line2"><span className="sr-only">Acciones</span></th>
+                  <th className="hidden lg:table-cell px-3 py-2.5 border-b border-line2 font-semibold whitespace-nowrap">Creado</th>
+                  <th className="pr-3 py-2.5 border-b border-line2"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -375,17 +377,19 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                   const closed = o.status !== "abierto";
                   return (
                     <tr key={o.id} onClick={() => onOpen(o.id)} className={`cursor-pointer border-b border-line2 last:border-0 hover:bg-surface2 ${closed ? "text-ink2" : ""}`}>
-                      <td className="px-3.5 py-3">
-                        <span className="font-semibold text-ink">{o.id}</span>
-                        <div className="text-[12.5px] text-ink2 truncate max-w-[260px]">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
+                      <td className="px-3 py-3 min-w-0">
+                        <span className="font-semibold text-ink whitespace-nowrap">{o.id}</span>
+                        <div className="text-[12.5px] text-ink2 truncate max-w-[220px]" title={o.cliente}>{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
                         {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <div className="mt-1 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
                       </td>
-                      <td className="px-3.5 py-3 whitespace-nowrap"><ValueCell order={o} /></td>
-                      <td className="px-3.5 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-28" /></div></td>
-                      <td className="px-3.5 py-3"><TimeCell order={o} sla={sla} /></td>
-                      <td className="px-3.5 py-3"><OrderStatusBadge order={o} sla={sla} /></td>
-                      <td className="px-3.5 py-3">{shortUser(o.created_by_email)}</td>
-                      <td className="px-3.5 py-3 whitespace-nowrap">{fmtShort(o.created_at)}</td>
+                      <td className="px-3 py-3 whitespace-nowrap"><ValueCell order={o} /></td>
+                      <td className="px-3 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-24" /></div></td>
+                      <td className="px-3 py-3"><TimeCell order={o} sla={sla} /></td>
+                      <td className="px-3 py-3 whitespace-nowrap"><OrderStatusBadge order={o} sla={sla} /></td>
+                      <td className="hidden lg:table-cell px-3 py-3">
+                        <div className="whitespace-nowrap">{fmtShort(o.created_at)}</div>
+                        <div className="text-[12px] text-ink2 truncate max-w-[150px]" title={shortUser(o.created_by_email)}>{shortUser(o.created_by_email)}</div>
+                      </td>
                       <td className="pr-3 py-3 text-right">
                         <Button size="sm" iconOnly icon={ChevronRight} aria-label={`Abrir pedido ${o.id}`}
                           onClick={(e) => { e.stopPropagation(); onOpen(o.id); }} />
@@ -395,6 +399,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                 })}
               </tbody>
             </table>
+            </div>
 
             {/* Celular: tarjetas táctiles */}
             <ul className="md:hidden num">
