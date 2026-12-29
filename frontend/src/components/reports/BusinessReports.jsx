@@ -55,7 +55,7 @@ function Stat({ label, value, tone }) {
 
 // Reportes de negocio: envíos, transportadoras y destinos (para negociar fletes), formas de pago,
 // origen de la venta, separados y preventas.
-export default function BusinessReports({ orders, cur, range, showDelta, days, now, more }) {
+export default function BusinessReports({ orders, cur, range, showDelta, fileTag, now, more }) {
   const [seller, setSeller] = useState(""); // filtro por usuario del reporte de origen de la venta
   const sellers = useMemo(() => sellersOf(cur).sort((a, b) => shortUser(a).localeCompare(shortUser(b))), [cur]);
   const origins = useMemo(() => salesByOrigin(cur, sellers.includes(seller) ? seller : ""), [cur, seller, sellers]);
@@ -77,7 +77,7 @@ export default function BusinessReports({ orders, cur, range, showDelta, days, n
   const prevAvg = prevShip.conFlete ? prevShip.totalFlete / prevShip.conFlete : null;
   const d = showDelta && r.hasPrev;
   const sinFlete = ship.totalEnvios - ship.conFlete;
-  const file = (name) => `sigtoc-${name}-ultimos-${days}-dias.csv`;
+  const file = (name) => `sigtoc-${name}-${fileTag}.csv`;
 
   return (
     <>

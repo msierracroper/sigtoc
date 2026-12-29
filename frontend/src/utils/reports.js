@@ -13,6 +13,23 @@ export function periodRange(days, now = Date.now()) {
   return { from, to, prevFrom: from - days * DAY, prevTo: from, days };
 }
 
+// Rango personalizado: del día "desde" al día "hasta", ambos incluidos ("YYYY-MM-DD", hora local).
+// El período anterior para comparar tiene el mismo largo y termina justo antes.
+export function customRange(fromYmd, toYmd) {
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).getTime(); };
+  let a = parse(fromYmd), b = parse(toYmd);
+  if (a > b) [a, b] = [b, a];
+  const from = a, to = b + DAY;
+  const days = Math.round((to - from) / DAY);
+  return { from, to, prevFrom: from - days * DAY, prevTo: from, days };
+}
+
+// Fecha local como "YYYY-MM-DD" (para los campos de fecha)
+export function ymdLocal(t = Date.now()) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function inRange(o, from, to) {
   const t = new Date(o.created_at).getTime();
   return t >= from && t < to;

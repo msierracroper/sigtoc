@@ -4,7 +4,7 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tool
 import { C } from "../../styles/tokens";
 import { chartFont, chartTooltipStyle } from "../../styles/charts";
 import { fmtShort, fmtDay, fmtMinutes, shortUser } from "../../utils/format";
-import { periodRange, inRange, summarize, dailySeries, topExceeded, recentAnomalies } from "../../utils/reports";
+import { periodRange, customRange, ymdLocal, inRange, summarize, dailySeries, topExceeded, recentAnomalies } from "../../utils/reports";
 import { STAGES } from "../../constants/stages";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
@@ -30,10 +30,18 @@ function DayTooltip({ active, payload }) {
 
 export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenOrder }) {
   const now = Math.floor(liveNow / 60000) * 60000; // los reportes se recalculan una vez por minuto
-  const [days, setDays] = useState(30);
+  const [period, setPeriod] = useState("30"); // "7" | "30" | "90" | "custom"
+  const [customFrom, setCustomFrom] = useState(() => ymdLocal(Date.now() - 29 * 86400000));
+  const [customTo, setCustomTo] = useState(() => ymdLocal());
   const [compare, setCompare] = useState(true);
   const [showMore, setShowMore] = useState(false); // celular: reportes secundarios plegados
-  const range = useMemo(() => periodRange(days, now), [days, now]);
+  const custom = period === "custom" && customFrom && customTo;
+  const range = useMemo(() => (custom ? customRange(customFrom, customTo) : periodRange(Number(period === "custom" ? 30 : period), now)),
+    [custom, customFrom, customTo, period, now]);
+  const days = range.days;
+  const fmtD = (t) => new Date(t).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+  const periodLabel = custom ? `Del ${fmtD(range.from)} al ${fmtD(range.to - 1)}` : `Últimos ${days} días`;
+  const fileTag = custom ? `${ymdLocal(range.from)}-a-${ymdLocal(range.to - 1)}` : `ultimos-${days}-dias`;
 
   const data = useMemo(() => {
     const cur = orders.filter((o) => inRange(o, range.from, range.to));
@@ -58,15 +66,27 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
         <h1 className="text-[20px] font-bold tracking-tight mr-auto w-full sm:w-auto">Reportes</h1>
         <label className="relative">
           <CalendarDays size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink2 pointer-events-none" />
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Período"
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Período"
             className="h-11 sm:h-8 pl-9 pr-3 rounded-lg bg-surface font-semibold shadow-[inset_0_0_0_1px_#E3E3E3,0_1px_0_rgba(0,0,0,.05)] outline-none cursor-pointer">
             {PERIODS.map((p) => <option key={p} value={p}>Últimos {p} días</option>)}
+            <option value="custom">Rango personalizado…</option>
           </select>
         </label>
+        {period === "custom" && (
+          <div className="flex items-center gap-1.5 text-[13px]">
+            <label className="sr-only" htmlFor="rep-desde">Desde</label>
+            <input id="rep-desde" type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
+              className="h-11 sm:h-8 px-2.5 rounded-lg bg-surface font-semibold num shadow-[inset_0_0_0_1px_#E3E3E3] outline-none" />
+            <span className="text-ink2">a</span>
+            <label className="sr-only" htmlFor="rep-hasta">Hasta</label>
+            <input id="rep-hasta" type="date" value={customTo} min={customFrom || undefined} max={ymdLocal()} onChange={(e) => setCustomTo(e.target.value)}
+              className="h-11 sm:h-8 px-2.5 rounded-lg bg-surface font-semibold num shadow-[inset_0_0_0_1px_#E3E3E3] outline-none" />
+          </div>
+        )}
         <button onClick={() => setCompare((v) => !v)} aria-pressed={compare}
           className={`h-11 sm:h-8 px-3 rounded-lg font-semibold ${compare ? "bg-surface text-ink shadow-[inset_0_0_0_1px_#E3E3E3,0_1px_0_rgba(0,0,0,.05)]" : "text-ink2 shadow-[inset_0_0_0_1px_#C9C9C9]"}`}>
           <span className="sm:hidden">{compare ? "vs. período anterior" : "Comparar"}</span>
-          <span className="hidden sm:inline">{compare ? `Comparando con los ${days} días anteriores` : "Comparar con el período anterior"}</span>
+          <span className="hidden sm:inline">{compare ? `Comparando con los ${days} día${days !== 1 ? "s" : ""} anteriores` : "Comparar con el período anterior"}</span>
         </button>
       </div>
 
@@ -131,7 +151,7 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <ChartCard className={more} title="Pedidos creados por día" subtitle={`Últimos ${days} días`}
+            <ChartCard className={more} title="Pedidos creados por día" subtitle={periodLabel}
               table={{ head: ["Día", "Pedidos", "Excedieron el SLA"], rows: daily.filter((d) => d.created).map((d) => [fmtDay(d.date), d.created, d.exceeded]) }}>
               <div className="h-[200px] -ml-2">
                 <ResponsiveContainer width="100%" height="100%">
@@ -191,7 +211,7 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
             )}
           </ChartCard>
 
-          <BusinessReports orders={orders} cur={data.cur} range={range} showDelta={compare} days={days} now={now} more={more} />
+          <BusinessReports orders={orders} cur={data.cur} range={range} showDelta={compare} fileTag={fileTag} now={now} more={more} />
 
           <Button size="lg" icon={showMore ? ChevronUp : ChevronDown} onClick={() => setShowMore((v) => !v)} aria-expanded={showMore} className="md:hidden w-full">
             {showMore ? "Ver menos" : "Ver más reportes"}
