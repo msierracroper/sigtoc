@@ -117,20 +117,31 @@ export function orderValue(o) {
   return s.total ?? (s.sum > 0 ? s.sum : null);
 }
 
-// Pedidos y valor por origen de la venta
-export function salesByOrigin(created) {
+// Ventas por origen. Los cancelados NO cuentan como venta: no suman pedidos, valor, ticket ni participación;
+// se muestran aparte. seller = correo de quien creó el pedido (vacío = todos).
+export function salesByOrigin(created, seller = "") {
   const map = new Map();
   for (const o of created) {
+    if (seller && o.created_by_email !== seller) continue;
     const name = o.stages?.[1]?.data?.origen || o.stages?.[1]?.draft?.origen || "Sin origen";
     const r = map.get(name) || { name, pedidos: 0, cancelados: 0, valor: 0, conValor: 0 };
-    r.pedidos += 1;
     if (o.status === "cancelado") r.cancelados += 1;
-    else { const v = orderValue(o); if (v !== null) { r.valor += v; r.conValor += 1; } }
+    else { r.pedidos += 1; const v = orderValue(o); if (v !== null) { r.valor += v; r.conValor += 1; } }
     map.set(name, r);
   }
   const rows = [...map.values()];
   const total = rows.reduce((a, r) => a + r.pedidos, 0);
-  return { rows: rows.map((r) => ({ ...r, share: total ? (100 * r.pedidos) / total : 0, ticket: r.conValor ? r.valor / r.conValor : null })).sort(byDesc("pedidos")), total };
+  const valor = rows.reduce((a, r) => a + r.valor, 0);
+  const conValor = rows.reduce((a, r) => a + r.conValor, 0);
+  return {
+    rows: rows.map((r) => ({ ...r, share: total ? (100 * r.pedidos) / total : 0, ticket: r.conValor ? r.valor / r.conValor : null })).sort(byDesc("pedidos")),
+    total, valor, ticket: conValor ? valor / conValor : null, cancelados: rows.reduce((a, r) => a + r.cancelados, 0),
+  };
+}
+
+// Quienes crearon pedidos en el período (para el filtro por usuario)
+export function sellersOf(created) {
+  return [...new Set(created.map((o) => o.created_by_email).filter(Boolean))];
 }
 
 // Separados y preventas. Los separados abiertos se miran todos (no solo los del período): es cartera por cobrar.

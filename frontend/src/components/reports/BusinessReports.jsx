@@ -1,10 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Truck, Wallet } from "lucide-react";
-import { fmtCOP } from "../../utils/format";
+import { fmtCOP, shortUser } from "../../utils/format";
 import { DELIVERY_MODES } from "../../constants/delivery";
 import {
   deliveredOrders, shippingByCarrier, deliveryModes, topDestinations,
-  paymentMethodsReport, salesByOrigin, specialOrdersReport,
+  paymentMethodsReport, salesByOrigin, sellersOf, specialOrdersReport,
 } from "../../utils/businessReports";
 import KpiCard from "./KpiCard";
 import ChartCard from "./ChartCard";
@@ -56,6 +56,9 @@ function Stat({ label, value, tone }) {
 // Reportes de negocio: envíos, transportadoras y destinos (para negociar fletes), formas de pago,
 // origen de la venta, separados y preventas.
 export default function BusinessReports({ orders, cur, range, showDelta, days, now, more }) {
+  const [seller, setSeller] = useState(""); // filtro por usuario del reporte de origen de la venta
+  const sellers = useMemo(() => sellersOf(cur).sort((a, b) => shortUser(a).localeCompare(shortUser(b))), [cur]);
+  const origins = useMemo(() => salesByOrigin(cur, sellers.includes(seller) ? seller : ""), [cur, seller, sellers]);
   const r = useMemo(() => {
     const delivered = deliveredOrders(orders, range.from, range.to);
     const prevDelivered = deliveredOrders(orders, range.prevFrom, range.prevTo);
@@ -65,12 +68,11 @@ export default function BusinessReports({ orders, cur, range, showDelta, days, n
       modes: deliveryModes(delivered), delivered: delivered.length,
       destinations: topDestinations(delivered),
       pay: paymentMethodsReport(cur),
-      origins: salesByOrigin(cur),
       special: specialOrdersReport(cur, orders, now),
     };
   }, [orders, cur, range, now]);
 
-  const { ship, prevShip, pay, origins, special } = r;
+  const { ship, prevShip, pay, special } = r;
   const avg = ship.conFlete ? ship.totalFlete / ship.conFlete : null;
   const prevAvg = prevShip.conFlete ? prevShip.totalFlete / prevShip.conFlete : null;
   const d = showDelta && r.hasPrev;
@@ -161,10 +163,21 @@ export default function BusinessReports({ orders, cur, range, showDelta, days, n
               sub: `${plural(x.pedidos, "pedido", "pedidos")}${x.pagos !== x.pedidos ? ` · ${x.pagos} pagos` : ""} · ${pct(x.share)} del monto` }))} />
         </ChartCard>
 
-        <ChartCard className={more} title="Origen de la venta" subtitle={plural(origins.total, "pedido", "pedidos")}
-          table={{ head: ["Origen", "Pedidos", "Valor", "Ticket promedio", "Cancelados"], rows: origins.rows.map((x) => [x.name, x.pedidos, fmtCOP(x.valor), x.ticket === null ? "—" : fmtCOP(x.ticket), x.cancelados]) }}
-          csv={{ name: file("origen-de-venta"), head: ["Origen", "Pedidos", "Participación %", "Valor", "Ticket promedio", "Cancelados"], rows: origins.rows.map((x) => [x.name, x.pedidos, x.share, x.valor, x.ticket, x.cancelados]) }}>
-          <ShareBars empty="Sin pedidos en este período."
+        <ChartCard className={more} title="Origen de la venta"
+          subtitle={`${plural(origins.total, "pedido", "pedidos")} · ${fmtCOP(origins.valor)}${origins.ticket !== null ? ` · ticket promedio ${fmtCOP(origins.ticket)}` : ""}${origins.cancelados ? ` · ${plural(origins.cancelados, "cancelado", "cancelados")} aparte (no suman)` : ""}`}
+          table={{ head: ["Origen", "Pedidos", "Valor", "Ticket promedio", "Cancelados (no suman)"], rows: origins.rows.map((x) => [x.name, x.pedidos, fmtCOP(x.valor), x.ticket === null ? "—" : fmtCOP(x.ticket), x.cancelados]) }}
+          csv={{ name: file(`origen-de-venta${seller ? `-${shortUser(seller).toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : ""}`), head: ["Usuario", "Origen", "Pedidos", "Participación %", "Valor", "Ticket promedio", "Cancelados (no suman)"], rows: origins.rows.map((x) => [seller ? shortUser(seller) : "Todos", x.name, x.pedidos, x.share, x.valor, x.ticket, x.cancelados]) }}>
+          {sellers.length > 1 && (
+            <label className="flex items-center gap-2 mb-3 text-[13px]">
+              <span className="text-ink2 font-semibold">Usuario</span>
+              <select value={seller} onChange={(e) => setSeller(e.target.value)} aria-label="Filtrar ventas por usuario"
+                className="h-9 sm:h-8 rounded-lg px-2.5 bg-surface font-semibold shadow-[inset_0_0_0_1px_#E3E3E3] outline-none cursor-pointer min-w-0 max-w-full">
+                <option value="">Todos</option>
+                {sellers.map((s) => <option key={s} value={s}>{shortUser(s)}</option>)}
+              </select>
+            </label>
+          )}
+          <ShareBars empty={seller ? "Este usuario no tiene ventas en el período." : "Sin pedidos en este período."}
             rows={origins.rows.map((x) => ({ label: x.name, share: x.share, value: plural(x.pedidos, "pedido", "pedidos"),
               sub: [x.valor > 0 && `${fmtCOP(x.valor)} en valor`, x.ticket !== null && `ticket promedio ${fmtCOP(x.ticket)}`, x.cancelados && `${x.cancelados} cancelado${x.cancelados > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || null }))} />
         </ChartCard>
