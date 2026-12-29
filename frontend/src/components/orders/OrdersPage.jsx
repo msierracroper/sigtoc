@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History, Calculator } from "lucide-react";
+import { Plus, Search, ArrowUpDown, Package, AlertCircle, AlertTriangle, SlidersHorizontal, ChevronRight, Banknote, Hand, UserPlus, PiggyBank, History, Calculator, RotateCcw } from "lucide-react";
 
 // Cotizador de la tienda (se abre en otra pestaña)
 const COTIZADOR_URL = "https://cycsonido.com/pages/cotizador";
 import { isPendingPayment, pendingMethodsText, paymentSummary } from "../../utils/payment";
 import { isSeparado, separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
+import { orderReturns, returnsSummary, ncNumbers } from "../../utils/returns";
 import { stageClaim } from "../../utils/claim";
 import { STAGES } from "../../constants/stages";
 import { sortByRisk, isAtRisk } from "../../utils/sla";
@@ -23,8 +24,9 @@ export const ORDER_TABS = [
   { id: "separados", label: "Separados" }, // solo aparece si hay alguno
   { id: "entregados", label: "Entregados", history: true },
   { id: "anomalias", label: "Cancelados", history: true },
+  { id: "devoluciones", label: "Con devolución", history: true }, // solo aparece si hay alguno
 ];
-const HISTORY_TABS = ["entregados", "anomalias"];
+const HISTORY_TABS = ["entregados", "anomalias", "devoluciones"];
 
 // Quién tiene tomado el pedido en su etapa (Facturación): los demás no pueden registrar datos
 function ClaimBadge({ order }) {
@@ -40,6 +42,13 @@ function PendingPaymentBadge({ order }) {
 }
 
 // Separado: saldo y fecha límite (rojo si venció, ámbar si está por vencer)
+// Devoluciones del pedido entregado
+function ReturnBadge({ order }) {
+  const s = returnsSummary(order);
+  if (!s.count) return null;
+  return <Badge tone={s.total ? "critical" : "warning"} icon={RotateCcw} title={`${s.count} devolución(es) · ${fmtCOP(s.valor)}`}>{s.total ? "Devuelto total" : "Devolución parcial"} · {fmtCOP(s.valor)}</Badge>;
+}
+
 function SeparadoBadge({ order }) {
   const s = separadoInfo(order);
   if (!s || order.status !== "abierto") return null;
@@ -59,13 +68,16 @@ function matchesSearch(o, q) {
   const seriales = o.stages?.[2]?.data?.seriales || o.stages?.[2]?.data?.serialesList?.join(" ") || ""; // incluye referencias ("BOC 7012…")
   const origen = o.stages?.[1]?.data?.origen || "";
   const guias = o.stages?.[4]?.data?.guiaNumero || o.stages?.[4]?.draft?.guiaNumero || "";
-  return `${o.id} ${o.cliente} ${seriales} ${origen} ${guias}`.toLowerCase().includes(q.toLowerCase());
+  const factura = o.stages?.[3]?.data?.factura || o.stages?.[3]?.draft?.factura || "";
+  const notasCredito = ncNumbers(o).join(" ");
+  return `${o.id} ${o.cliente} ${seriales} ${origen} ${guias} ${factura} ${notasCredito}`.toLowerCase().includes(q.toLowerCase());
 }
 
 function inTab(o, sla, tab, searching = false) {
   if (tab === "todos") return searching || o.status === "abierto";
   if (tab === "riesgo") return isAtRisk(sla);
   if (tab === "entregados") return o.status === "cerrado";
+  if (tab === "devoluciones") return orderReturns(o).length > 0;
   if (tab === "anomalias") return o.status === "cancelado";
   if (tab === "pagos") return isPendingPayment(o);
   if (tab === "separados") return o.status === "abierto" && isSeparado(o);
@@ -163,7 +175,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
   function toggleDelivered() { setStageFilter(""); onTabChange(deliveredOn ? "todos" : "entregados"); }
   // al filtrar por etapa (pedidos abiertos) se sale de las pestañas de cerrados
   function pickStage(id) {
-    if (tab === "entregados" || tab === "anomalias") onTabChange("todos");
+    if (HISTORY_TABS.includes(tab)) onTabChange("todos");
     setStageFilter(id);
   }
 
@@ -292,7 +304,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
 
       <div className="card overflow-hidden">
         <div className="flex gap-0.5 px-2 pt-2 border-b border-line2 overflow-x-auto" role="tablist">
-          {ORDER_TABS.filter((t) => (t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos") && (t.id !== "separados" || tabCounts.separados > 0 || tab === "separados")).map((t) => (
+          {ORDER_TABS.filter((t) => (t.id !== "pagos" || tabCounts.pagos > 0 || tab === "pagos") && (t.id !== "separados" || tabCounts.separados > 0 || tab === "separados") && (t.id !== "devoluciones" || tabCounts.devoluciones > 0 || tab === "devoluciones")).map((t) => (
             <React.Fragment key={t.id}>
             {t.id === HISTORY_TABS[0] && (
               <span className="flex items-center gap-1.5 pl-3 ml-1 mr-0.5 border-l border-line2 my-2 text-[12px] font-semibold uppercase tracking-wide text-ink3 whitespace-nowrap">
@@ -311,7 +323,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
           <label className="flex-1 min-w-0 md:max-w-[420px] h-11 sm:h-8 rounded-lg flex items-center gap-2 px-2.5 text-ink3 shadow-[inset_0_0_0_1px_#E3E3E3] focus-within:shadow-[inset_0_0_0_2px_#005BD3]">
             <Search size={16} className="flex-none" />
             <input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Buscar o escanear pedido"
-              aria-label="Buscar por pedido, cliente, serial o guía" title="Busca por número de pedido, cliente, serial o número de guía"
+              aria-label="Buscar por pedido, cliente, serial, guía, factura o nota crédito" title="Busca por número de pedido, cliente, serial, número de guía, factura o nota crédito"
               className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink3 min-w-0" />
           </label>
           <button onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}
@@ -380,7 +392,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                       <td className="px-3 py-3 min-w-0">
                         <span className="font-semibold text-ink whitespace-nowrap">{o.id}</span>
                         <div className="text-[12.5px] text-ink2 truncate max-w-[220px]" title={o.cliente}>{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</div>
-                        {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <div className="mt-1 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
+                        {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o) || orderReturns(o).length > 0) && <div className="mt-1 flex flex-wrap gap-1"><ReturnBadge order={o} /><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></div>}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap"><ValueCell order={o} /></td>
                       <td className="px-3 py-3 whitespace-nowrap"><div className="flex flex-col gap-1.5">{stageLabel(o)}<StageTrack order={o} sla={sla} className="w-24" /></div></td>
@@ -409,7 +421,7 @@ export default function OrdersPage({ orders, now, slaSettings, tab, onTabChange,
                     <span className="font-semibold text-[15px] truncate">{o.id}</span>
                     <OrderStatusBadge order={o} sla={sla} />
                     <span className="col-span-2 flex justify-between gap-2 text-[13.5px] text-ink2"><span className="truncate">{o.cliente}{o.stages?.[1]?.data?.origen ? ` · ${o.stages[1].data.origen}` : ""}</span><ValueCell order={o} compact /></span>
-                    {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o)) && <span className="col-span-2 flex flex-wrap gap-1"><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
+                    {(isPendingPayment(o) || stageClaim(o) || customerBadge(o) || isSeparado(o) || orderReturns(o).length > 0) && <span className="col-span-2 flex flex-wrap gap-1"><ReturnBadge order={o} /><SeparadoBadge order={o} /><PendingPaymentBadge order={o} />{customerBadge(o)}<ClaimBadge order={o} /></span>}
                     <span className="col-span-2 flex justify-between items-center mt-1.5 text-[13.5px] text-ink2">
                       <span>{stageLabel(o)}{o.current_stage === 4 && o.status === "abierto" && o.stages?.[4]?.pickup?.awaitingGuide ? " · guía pendiente" : ""}</span>
                       {sla && <span>{sla.paused ? "Congelado · " : ""}<b className={`font-semibold ${sla.state === "excedido" ? "text-crit" : "text-ink"}`}>{fmtElapsed(sla.elapsedMin)}</b> de {sla.limitMin} min</span>}

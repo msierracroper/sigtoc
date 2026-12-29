@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from "react";
-import { Truck, Wallet } from "lucide-react";
-import { fmtCOP, shortUser } from "../../utils/format";
+import { Truck, Wallet, RotateCcw, ChevronRight } from "lucide-react";
+import Button from "../ui/Button";
+import Badge from "../ui/Badge";
+import { itemLabel } from "../../utils/items";
+import { fmtCOP, shortUser, fmtShort } from "../../utils/format";
 import { DELIVERY_MODES } from "../../constants/delivery";
 import {
   deliveredOrders, shippingByCarrier, deliveryModes, topDestinations,
-  paymentMethodsReport, salesByOrigin, sellersOf, specialOrdersReport,
+  paymentMethodsReport, salesByOrigin, sellersOf, specialOrdersReport, returnsIn, returnsReport,
 } from "../../utils/businessReports";
 import KpiCard from "./KpiCard";
 import ChartCard from "./ChartCard";
@@ -55,7 +58,7 @@ function Stat({ label, value, tone }) {
 
 // Reportes de negocio: envíos, transportadoras y destinos (para negociar fletes), formas de pago,
 // origen de la venta, separados y preventas.
-export default function BusinessReports({ orders, cur, range, showDelta, fileTag, now, more }) {
+export default function BusinessReports({ orders, cur, range, showDelta, fileTag, now, more, onOpenOrder }) {
   const [seller, setSeller] = useState(""); // filtro por usuario del reporte de origen de la venta
   const sellers = useMemo(() => sellersOf(cur).sort((a, b) => shortUser(a).localeCompare(shortUser(b))), [cur]);
   const origins = useMemo(() => salesByOrigin(cur, sellers.includes(seller) ? seller : ""), [cur, seller, sellers]);
@@ -69,10 +72,22 @@ export default function BusinessReports({ orders, cur, range, showDelta, fileTag
       destinations: topDestinations(delivered),
       pay: paymentMethodsReport(cur),
       special: specialOrdersReport(cur, orders, now),
+      retEntries: returnsIn(orders, range.from, range.to),
+      prevRet: returnsReport(returnsIn(orders, range.prevFrom, range.prevTo)),
     };
   }, [orders, cur, range, now]);
 
   const { ship, prevShip, pay, special } = r;
+  const ret = useMemo(() => returnsReport(r.retEntries), [r.retEntries]);
+  const hasPrevRet = showDelta && r.hasPrev;
+  const artsOf = (x) => [...(x.items || []).map(itemLabel), ...(x.otros || []).map((o) => `${o.cantidad > 1 ? `${o.cantidad} × ` : ""}${o.descripcion}`)].join(", ");
+  const groupCard = (title, rows, name, cls = more) => (
+    <ChartCard className={cls} title={title} subtitle="Por valor devuelto"
+      table={{ head: [title.replace("Devoluciones por ", ""), "Devoluciones", "Valor", "Participación"], rows: rows.map((x) => [x.name, x.devoluciones, fmtCOP(x.valor), pct(x.share)]) }}
+      csv={{ name: file(name), head: ["Nombre", "Devoluciones", "Valor", "Participación %"], rows: rows.map((x) => [x.name, x.devoluciones, x.valor, x.share]) }}>
+      <ShareBars empty="Sin devoluciones en este período." rows={rows.map((x) => ({ label: x.name, share: x.share, value: fmtCOP(x.valor), sub: `${plural(x.devoluciones, "devolución", "devoluciones")} · ${pct(x.share)} del valor` }))} />
+    </ChartCard>
+  );
   const avg = ship.conFlete ? ship.totalFlete / ship.conFlete : null;
   const prevAvg = prevShip.conFlete ? prevShip.totalFlete / prevShip.conFlete : null;
   const d = showDelta && r.hasPrev;
@@ -194,6 +209,47 @@ export default function BusinessReports({ orders, cur, range, showDelta, fileTag
           <Stat label="Vencidos" value={special.vencidos} tone={special.vencidos ? "crit" : undefined} />
           <Stat label="Por vencer (≤ 3 días)" value={special.porVencer} tone={special.porVencer ? "warn" : undefined} />
         </div>
+      </ChartCard>
+
+      <SectionTitle icon={RotateCcw} title="Devoluciones" note="Por la fecha en que se registró la devolución" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <KpiCard label="Devoluciones" value={ret.count} help={`${plural(ret.pedidos, "pedido", "pedidos")} con devolución`}
+          delta={hasPrevRet ? delta(ret.count, r.prevRet.count, { unit: "", lowerIsBetter: true }) : null} />
+        <KpiCard label="Valor devuelto (notas crédito)" value={fmtCOP(ret.valor)}
+          delta={hasPrevRet ? delta(ret.valor, r.prevRet.valor, { unit: " %", pct: true, lowerIsBetter: true }) : null} />
+        <KpiCard label="Totales / parciales" value={`${ret.totales} / ${ret.count - ret.totales}`} />
+        <KpiCard label="Devoluciones sobre entregados" value={r.delivered ? pct((100 * ret.pedidos) / r.delivered) : "—"}
+          help="Pedidos con devolución en el período frente a los pedidos entregados en el período" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {groupCard("Devoluciones por motivo", ret.byReason, "devoluciones-por-motivo", "")}
+        <ChartCard className={more} title="Artículos más devueltos" subtitle="Por referencia (con serial) o descripción (sin serial)"
+          csv={{ name: file("articulos-devueltos"), head: ["Artículo", "Cantidad"], rows: ret.topItems.map((x) => [x.name, x.cantidad]) }}>
+          <ShareBars empty="Sin devoluciones en este período."
+            rows={ret.topItems.map((x) => ({ label: x.name, share: ret.topItems[0] ? (100 * x.cantidad) / ret.topItems[0].cantidad : 0, value: `${x.cantidad}` }))} />
+        </ChartCard>
+        {groupCard("Devoluciones por origen de venta", ret.byOrigin, "devoluciones-por-origen")}
+        {groupCard("Devoluciones por transportadora", ret.byCarrier, "devoluciones-por-transportadora")}
+      </div>
+      <ChartCard className={more} title="Detalle de devoluciones" subtitle={`${plural(ret.count, "devolución", "devoluciones")} · más recientes primero`}
+        csv={{ name: file("devoluciones"), head: ["Fecha", "Pedido", "Cliente", "Factura", "Nota crédito", "Tipo", "Motivo", "Valor", "Reembolso", "Origen", "Transportadora", "Artículos", "Registrada por", "Observaciones"],
+          rows: r.retEntries.map(({ order: o, r: x }) => [fmtShort(x.at), o.id, o.cliente, o.stages?.[3]?.data?.factura || "", x.ncNumero, x.tipo, x.motivo, Number(x.valor) || 0, x.reembolso || "",
+            o.stages?.[1]?.data?.origen || "", o.stages?.[4]?.data?.transportadora || "", artsOf(x), shortUser(x.by), x.observaciones || ""]) }}>
+        {r.retEntries.length === 0 ? <p className="text-ink2 py-4 text-center">No hubo devoluciones en este período.</p> : (
+          <ul>
+            {r.retEntries.slice(0, 15).map(({ order: o, r: x }) => (
+              <li key={x.id} className="grid grid-cols-[1fr_auto] sm:grid-cols-[150px_1fr_120px_auto] items-center gap-x-4 gap-y-0.5 py-2.5 border-b border-line2 last:border-0 text-[13.5px] sm:text-[13px]">
+                <span className="font-semibold num">{o.id}</span>
+                <span className="col-start-1 sm:col-auto min-w-0">
+                  <Badge tone={x.tipo === "total" ? "critical" : "warning"}>{x.tipo === "total" ? "Total" : "Parcial"}</Badge> <span className="text-ink2">{x.motivo} · NC {x.ncNumero}</span>
+                </span>
+                <span className="col-start-1 sm:col-auto num font-semibold">{fmtCOP(x.valor)} <span className="font-normal text-ink2 text-[12px] block">{fmtShort(x.at)}</span></span>
+                {onOpenOrder && <Button size="sm" iconRight={ChevronRight} onClick={() => onOpenOrder(o.id)} aria-label={`Ver pedido ${o.id}`} className="row-start-1 col-start-2 sm:row-auto sm:col-auto">Ver</Button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.retEntries.length > 15 && <p className="text-[12.5px] text-ink2 mt-2">Se muestran las 15 más recientes; descarga el CSV para verlas todas.</p>}
       </ChartCard>
     </>
   );

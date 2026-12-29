@@ -15,6 +15,7 @@ export const ORDER_VIEWS = [
 const HISTORY_VIEWS = [
   { id: "entregados", label: "Entregados" },
   { id: "anomalias", label: "Cancelados" },
+  { id: "devoluciones", label: "Con devolución" },
 ];
 
 function NavItem({ icon: Icon, label, active, onClick, count }) {

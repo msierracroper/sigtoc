@@ -16,7 +16,8 @@ import { separadoInfo, deadlineText, fmtYmd } from "../../utils/separado";
 import CustomerPanel from "./CustomerPanel";
 import OrderDataSummary from "./OrderDataSummary";
 import { permsFor, BILLING_ONLY_MESSAGE } from "../../utils/permissions";
-import { fetchWhatsappLog } from "../../services/orders";
+import { fetchWhatsappLog, returnsAvailable } from "../../services/orders";
+import ReturnsPanel from "./ReturnsPanel";
 
 // Stand by: el pedido está quieto en su etapa y el SLA congelado hasta que alguien lo reanude.
 // La preventa es un stand by automático al finalizar Ingreso.
@@ -94,7 +95,7 @@ function Stepper({ order, sla, onView }) {
   );
 }
 
-export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onChangeProofs, onPause, onResume, onSetPickup, onSaveDraft, onRemoveRut, onRemovePdf, customer, onConfirmCustomer, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
+export default function OrderDetail({ order, now, slaSettings, origins, onBack, onFinalizeStage, onCancelOrder, onEditStage, onChangeProofs, onPause, onResume, onSetPickup, onSaveDraft, onRemoveRut, onRemovePdf, onAddReturn, customer, onConfirmCustomer, carriers, paymentMethods, paymentActions, onClaim, currentUser, isAdmin, perms = permsFor(null) }) {
   const [viewingStage, setViewingStage] = useState(null);
   // Centro de notificaciones: no viene con la lista de pedidos (ahorra transferencia); se descarga al abrir el
   // pedido y otra vez cuando hay una acción nueva en la auditoría (no con cada guardado del borrador).
@@ -139,6 +140,9 @@ export default function OrderDetail({ order, now, slaSettings, origins, onBack, 
               <p className="text-[15px] font-semibold">Pedido entregado</p>
               <p className="text-ink2 mt-1">Las 4 etapas quedaron registradas en la auditoría. Selecciona una etapa para ver o corregir sus datos.</p>
             </div>
+          ) : null}
+          {order.status === "cerrado" ? (
+            <ReturnsPanel order={order} available={returnsAvailable()} onAdd={onAddReturn} currentUser={currentUser} />
           ) : order.status === "cancelado" ? (
             <div className="text-center py-10 px-6">
               <AlertTriangle size={30} className="mx-auto mb-2 text-warnBar" />

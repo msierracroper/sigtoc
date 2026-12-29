@@ -254,6 +254,17 @@ export default function App() {
     else notify(`Pedido ${id} creado con ${uploaded.length > 1 ? `${uploaded.length} PDF` : "su PDF"}.`);
   }
 
+  // Devolución (parcial o total) de un pedido entregado, con su nota crédito
+  async function handleAddReturn(ret) {
+    const order = ordersRef.current.find((o) => o.id === selectedId);
+    if (!order) return false;
+    const { error } = await ordersApi.addReturn(order, ret, session.user.email);
+    if (error) { notify(error.code === "not_delivered" ? error.message : /FACTURADOR: /.test(error.message || "") ? error.message.replace(/^.*FACTURADOR: /, "") : SAVE_ERROR, "error"); return false; }
+    await refreshOrder(selectedId);
+    notify(`Devolución ${ret.tipo} registrada en ${order.id} con la nota crédito ${ret.ncNumero}.`);
+    return true;
+  }
+
   async function handleCancelOrder(reason) {
     const order = orders.find((o) => o.id === selectedId);
     if (!order) return;
@@ -499,7 +510,7 @@ export default function App() {
           <OrderDetail order={selected} now={now} slaSettings={slaSettings} origins={origins} carriers={carriers} paymentMethods={paymentMethods} paymentActions={paymentActions} onClaim={handleClaim} currentUser={session.user.email} isAdmin={isAdmin} perms={perms} onSetPickup={handleSetPickup} onBack={() => setSelectedId(null)}
             onFinalizeStage={handleFinalizeStage} onCancelOrder={handleCancelOrder} onEditStage={handleEditStage}
             onChangeProofs={handleChangeProofs} onPause={handlePause} onResume={handleResume}
-            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} onRemoveRut={handleRemoveRut} onRemovePdf={handleRemovePdf}
+            onSaveDraft={(stageId, draft) => handleSaveDraft(selected.id, stageId, draft)} onRemoveRut={handleRemoveRut} onRemovePdf={handleRemovePdf} onAddReturn={handleAddReturn}
             customer={customerStatus(selected, customers, customerTracking)} onConfirmCustomer={handleConfirmCustomer} />
         ) : (
           <OrdersPage orders={orders} now={now} slaSettings={slaSettings} tab={ordersTab} onTabChange={setOrdersTab}

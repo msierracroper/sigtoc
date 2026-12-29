@@ -211,7 +211,7 @@ export default function ReportsView({ orders, slaSettings, now: liveNow, onOpenO
             )}
           </ChartCard>
 
-          <BusinessReports orders={orders} cur={data.cur} range={range} showDelta={compare} fileTag={fileTag} now={now} more={more} />
+          <BusinessReports orders={orders} cur={data.cur} range={range} showDelta={compare} fileTag={fileTag} now={now} more={more} onOpenOrder={onOpenOrder} />
 
           <Button size="lg" icon={showMore ? ChevronUp : ChevronDown} onClick={() => setShowMore((v) => !v)} aria-expanded={showMore} className="md:hidden w-full">
             {showMore ? "Ver menos" : "Ver más reportes"}

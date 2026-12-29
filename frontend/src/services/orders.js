@@ -5,6 +5,7 @@ import { describeStageChanges, describeDraftChanges, describeStageData } from ".
 import { deleteDocument } from "./storage";
 import { orderPdfs, pdfData } from "../utils/orderFiles";
 import { isSeparado, separadoReason } from "../utils/separado";
+import { describeReturn } from "../utils/returns";
 import { paymentProofs, paymentLines, paymentSummary, isLegacyPayment, LEGACY_LINE_ID } from "../utils/payment";
 
 export const PREORDER_REASON = "Preventa: esperando la llegada de la mercancía";
@@ -18,7 +19,18 @@ function makeOrderId(existingCount) {
 // Devuelve null si falla
 // Columnas que usa la lista de pedidos. No incluye whatsapp_log (el centro de notificaciones de cada pedido):
 // solo se ve en el detalle y se descarga al abrirlo (fetchWhatsappLog). Ahorra transferencia del plan de Supabase.
-const LIST_COLUMNS = "id, cliente, created_at, created_by, created_by_email, status, current_stage, sla_config, stages, audit_log, updated_at, cancel_info, payment";
+const BASE_COLUMNS = "id, cliente, created_at, created_by, created_by_email, status, current_stage, sla_config, stages, audit_log, updated_at, cancel_info, payment";
+// "returns" (devoluciones) existe solo después del script 20261229120000_sigtoc_devoluciones.sql.
+// Si aún no se corrió, se carga sin esa columna para que la app no se caiga.
+let returnsInstalled = true;
+const listColumns = () => (returnsInstalled ? `${BASE_COLUMNS}, returns` : BASE_COLUMNS);
+export function returnsAvailable() { return returnsInstalled; }
+const missingColumn = (error) => error && (error.code === "42703" || /returns/.test(error.message || ""));
+async function selectOrders(build) {
+  let { data, error } = await build(listColumns());
+  if (missingColumn(error) && returnsInstalled) { returnsInstalled = false; ({ data, error } = await build(listColumns())); }
+  return { data, error };
+}
 
 export async function fetchWhatsappLog(orderId) {
   const { data, error } = await supabase.from("orders").select("whatsapp_log").eq("id", orderId).single();
@@ -34,16 +46,29 @@ async function freshLogs(orderId) {
 }
 
 export async function fetchOrders() {
-  const { data, error } = await supabase.from("orders").select(LIST_COLUMNS).order("created_at", { ascending: true });
+  const { data, error } = await selectOrders((cols) => supabase.from("orders").select(cols).order("created_at", { ascending: true }));
   if (error) return null;
   return data || [];
 }
 
 // Solo algunos pedidos (los que cambiaron): mucho más liviano que volver a traerlos todos
 export async function fetchOrdersByIds(ids) {
-  const { data, error } = await supabase.from("orders").select(LIST_COLUMNS).in("id", ids);
+  const { data, error } = await selectOrders((cols) => supabase.from("orders").select(cols).in("id", ids));
   if (error) return null;
   return data || [];
+}
+
+// Devolución (parcial o total) de un pedido entregado, con su nota crédito. Se agrega a lo guardado en la base.
+export async function addReturn(order, ret, userEmail) {
+  const ts = nowIso();
+  const { data: fresh, error: readError } = await supabase.from("orders").select("returns, audit_log, status").eq("id", order.id).single();
+  if (readError) return { error: readError };
+  if (fresh.status !== "cerrado") return { error: { code: "not_delivered", message: "Solo se pueden registrar devoluciones en pedidos entregados." } };
+  const entry = { ...ret, id: `dev-${Date.now().toString(36)}`, at: ts, by: userEmail };
+  const returns = [...(fresh.returns || []), entry];
+  const audit_log = [...(fresh.audit_log || []), { ts, user: userEmail, action: describeReturn(entry) }];
+  const { error } = await supabase.from("orders").update({ returns, audit_log }).eq("id", order.id);
+  return { error };
 }
 
 export async function createOrder({ cliente, user, slaSettings, existingCount }) {

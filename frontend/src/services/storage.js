@@ -34,6 +34,9 @@ async function uploadOrderFile(orderId, prefix, original) {
 // Guía de envío de la Etapa 4
 export function uploadGuideFile(orderId, file) { return uploadOrderFile(orderId, "guia", file); }
 
+// Nota crédito de una devolución (foto o PDF)
+export function uploadCreditNote(orderId, file) { return uploadOrderFile(orderId, "nc", file); }
+
 // Comprobante de pago (foto o PDF)
 export function uploadPaymentProof(orderId, file) { return uploadOrderFile(orderId, "pago", file); }
 

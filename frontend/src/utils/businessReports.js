@@ -158,3 +158,47 @@ export function specialOrdersReport(created, allOrders, now = Date.now()) {
     porVencer: openSeparados.filter((s) => s.dueSoon && !s.overdue && !s.paid).length,
   };
 }
+
+// ---------- Devoluciones ----------
+// Se cuentan por la fecha en que se registró la devolución (no la del pedido).
+export function returnsIn(orders, from, to) {
+  const out = [];
+  for (const o of orders) {
+    for (const r of Array.isArray(o.returns) ? o.returns : []) {
+      const t = new Date(r.at).getTime();
+      if (t >= from && t < to) out.push({ order: o, r });
+    }
+  }
+  return out.sort((a, b) => new Date(b.r.at) - new Date(a.r.at));
+}
+
+export function returnsReport(entries) {
+  const group = (keyOf) => {
+    const map = new Map();
+    for (const e of entries) {
+      const name = keyOf(e) || "Sin dato";
+      const g = map.get(name) || { name, devoluciones: 0, valor: 0 };
+      g.devoluciones += 1; g.valor += Number(e.r.valor) || 0;
+      map.set(name, g);
+    }
+    const rows = [...map.values()];
+    const totalV = rows.reduce((a, g) => a + g.valor, 0);
+    return rows.map((g) => ({ ...g, share: totalV ? (100 * g.valor) / totalV : 0 })).sort(byDesc("valor"));
+  };
+  // Artículos más devueltos: por referencia (con serial) o por descripción (sin serial)
+  const arts = new Map();
+  for (const { r } of entries) {
+    for (const i of r.items || []) { const k = i.ref || "Sin referencia"; arts.set(k, (arts.get(k) || 0) + 1); }
+    for (const x of r.otros || []) { const k = x.descripcion; arts.set(k, (arts.get(k) || 0) + (Number(x.cantidad) || 1)); }
+  }
+  return {
+    count: entries.length,
+    valor: entries.reduce((a, e) => a + (Number(e.r.valor) || 0), 0),
+    totales: entries.filter((e) => e.r.tipo === "total").length,
+    pedidos: new Set(entries.map((e) => e.order.id)).size,
+    byReason: group((e) => e.r.motivo?.startsWith("Otro:") ? "Otro" : e.r.motivo),
+    byOrigin: group((e) => e.order.stages?.[1]?.data?.origen),
+    byCarrier: group((e) => ((e.order.stages?.[4]?.data?.modo || "guia") === "guia" ? e.order.stages?.[4]?.data?.transportadora : "Sin transportadora (tienda / domicilio)")),
+    topItems: [...arts.entries()].map(([name, cantidad]) => ({ name, cantidad })).sort((a, b) => b.cantidad - a.cantidad || a.name.localeCompare(b.name)).slice(0, 8),
+  };
+}
